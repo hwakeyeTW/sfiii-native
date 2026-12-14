@@ -481,7 +481,7 @@ class _EffectiveDisc(Disc):
     Use a context manager; P2 does not expose arbitrary descriptor mount.
     """
     def __init__(self, base, artifacts):
-        self.base, self.artifacts = base, artifacts
+        self.base, self._artifacts = base, artifacts
         self.tracks = copy.deepcopy(base.tracks)
         self.data = self.tracks[0]
         g = artifacts.descriptor.geometry
@@ -494,8 +494,13 @@ class _EffectiveDisc(Disc):
         self._closed = False
         self.iso = ISO9660(self)
 
+    @property
+    def artifacts(self):
+        """The admitted snapshot; the public reference cannot be replaced."""
+        return self._artifacts
+
     def raw_sector(self,lba):
-        a = self.artifacts
+        a = self._artifacts
         old,end,_,_,_,lead,*_ = a.descriptor.geometry
         if self._closed or type(lba) is not int:
             raise DiscError('outside effective view')

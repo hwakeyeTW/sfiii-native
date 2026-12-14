@@ -284,6 +284,73 @@ class EffectiveViewTests(unittest.TestCase):
         with self.assertRaises(rp.AdmissionError):
             ev.prepare_effective_view(self.f['combined'],self.f['archive'],legal_use_confirmed=True)
 
+    def test_admitted_artifact_snapshot_is_read_only(self):
+        # Fresh actual P1/P2 admissions, independent of the shared class views.
+        _, combined = admitted(self.f,'combined')
+        with combined:
+            _, split = admitted(self.f,'split')
+            with split:
+                for layout,v,other in (('combined',combined,split),('split',split,combined)):
+                    a = v.artifacts
+                    d = a.descriptor
+                    grow = next(p for p in d.placements if p.name==GROW)
+                    i = grow.donor_sector*S
+                    donor = a.donor[:i]+bytes([a.donor[i]^1])+a.donor[i+1:]
+                    meta = a.metadata[:40]+bytes([a.metadata[40]^1])+a.metadata[41:]
+                    self.assertNotEqual(rp.Identity.of(donor),d.donor_identity)
+                    self.assertNotEqual(rp.Identity.of(meta),d.meta_identity)
+                    self.assertNotEqual(other.artifacts.descriptor.view_id,d.view_id)
+                    self.assertNotEqual(other.artifacts.descriptor.source,d.source)
+                    fads = (grow.fad,166,d.zeros[0][0],
+                            next(p.fad for p in d.placements if p.name==KEEP),d.geometry[1],d.geometry[3])
+                    before = tuple(v.raw_sector(fad-F)[0] for fad in fads)
+                    identity = (a.descriptor_sha256,d.view_id,d.geometry_id)
+                    for case,replacement in (('donor',replace(a,donor=donor)),
+                                             ('metadata',replace(a,metadata=meta)),
+                                             ('other admitted layout',other.artifacts)):
+                        with self.subTest(layout=layout,case=case):
+                            with self.assertRaises(AttributeError):
+                                v.artifacts = replacement
+                            self.assertIs(v.artifacts,a)
+                            self.assertEqual((v.artifacts.descriptor_sha256,v.artifacts.descriptor.view_id,
+                                              v.artifacts.descriptor.geometry_id),identity)
+                            self.assertIs(v.artifacts.descriptor,d)
+                            self.assertIs(v.artifacts.donor,a.donor)
+                            self.assertIs(v.artifacts.metadata,a.metadata)
+                            self.assertEqual(tuple(v.raw_sector(fad-F)[0] for fad in fads),before)
+                            self.assertEqual(v.read_file(v.iso.find(GROW)),self.f['after'][GROW])
+        for v in (combined,split):
+            with self.assertRaises(DiscError):
+                v.raw_sector(0)
+
+    def test_r1_golden_artifacts_unchanged(self):
+        # Compare the actual inputs and admitted artifacts of the existing
+        # fixture, without exporting or changing the original golden archive.
+        actual = {p.relative_to(self.f['root']).as_posix():sha(p.read_bytes())
+                  for p in self.f['root'].rglob('*') if p.is_file()}
+        for layout,v in (('combined',self.view),('split',self.splitview)):
+            a = v.artifacts
+            for name,b in (('view.tsv',a.descriptor_bytes),('donor.bin',a.donor),('meta.bin',a.metadata)):
+                actual[f'{layout}/{name}'] = sha(b)
+            self.assertEqual(digest_rows(v),actual['oracle/data.bin'])
+        # Exact descriptor digest also binds all ordered rows and identities.
+        self.assertEqual(actual,{
+            'combined/data.bin': '5f8e484bd815381331a960d9008a557e8786f225d5197b802fa09499cc60efcf',
+            'combined/disc.cue': '62f2c07830412575942fcf7d3c5748f9f6667e76b8f2148f4c45fa5d7c293478',
+            'combined/donor.bin': '0b0b1d02f798ec4d57b857b86504e72e670f270756dc7114aaeae06cd6584f58',
+            'combined/meta.bin': 'a62230e5baade47befa70993da21ca61cbfa0b13a300160c9f91220038c56624',
+            'combined/view.tsv': '469231bf6c7cddd0a917606dd5c9236aa19f9411c92d446b8ca376911ba5dfba',
+            'oracle/data.bin': 'a09edab2f0e0b3dab3b32f2cc45803afbd4c7918f4bca3da808f9b159ccd9c9f',
+            'oracle/disc.cue': '539a89cccda0794a07e79c809b86eaaf683aa66a8f142249bab77d8aba001736',
+            'resources.zip': '93c15c450cb52650c84998edadb770f1dca5ae1f01361cc199fb5d2426768cb0',
+            'split/audio.bin': 'f4b3b9072346ccf6ced1f1797579bfe402bb8ce52d46856b09c9f2efbc882e3b',
+            'split/data.bin': 'b106b0ec03ca0734055749777fe8ee409d7dd0d0c5c9cfb163a45a8c01edea57',
+            'split/disc.cue': '5e2a2f034c24f902eabc48b91749ded98d5157df82c5e215b202929eb7a38fce',
+            'split/donor.bin': '0b0b1d02f798ec4d57b857b86504e72e670f270756dc7114aaeae06cd6584f58',
+            'split/meta.bin': 'a62230e5baade47befa70993da21ca61cbfa0b13a300160c9f91220038c56624',
+            'split/view.tsv': '5171569662296c7ee681eda396e96ba48fed26ed2b708fd126ab72bbdfb715de',
+        })
+
     def test_source_drift_after_admission(self):
         with tempfile.TemporaryDirectory() as t:
             c=Path(t)/'source';shutil.copytree(self.f['combined'].parent,c)
