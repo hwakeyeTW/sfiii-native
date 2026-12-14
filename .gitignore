@@ -92,6 +92,7 @@
 !/tools/localization/
 /tools/localization/*
 !/tools/localization/resource_plan.py
+!/tools/localization/effective_view.py
 !/tools/tests/
 !/tools/offline-assets/
 __pycache__/
