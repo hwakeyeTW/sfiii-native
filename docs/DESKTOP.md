@@ -1,5 +1,7 @@
 # Automatic Windows preparation
 
+> **Fork status:** This document describes inherited upstream functionality and upstream release downloads. Traditional Chinese support and fork-specific releases have not yet been validated or published. See the [fork README](../README.md#fork-status) for current status.
+
 ## v0.9.1
 
 Download [**SFIII-Native-0.9.3-win64.zip**](https://github.com/mattkuhnQAAI/sfiii-native/releases/download/v0.9.3/SFIII-Native-0.9.3-win64.zip), extract the complete ZIP to a new application folder and open **SFIII Native.exe**. Players do not install a compiler or enter build commands. Choose your supported disc and separate scenario data folder, then **Prepare game** and **Play**. If updating, prepare against your existing scenario data folder to retain ordinary saves; keep the old application and build for their build-specific quick states.

@@ -9,7 +9,6 @@
 !/desktop/
 !/.github/
 /.github/*
-!/.github/FUNDING.yml
 !/.github/workflows/
 !/.github/workflows/portable.yml
 !/.github/workflows/synthetic.yml

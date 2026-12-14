@@ -33,6 +33,9 @@ class SourcePackageTests(unittest.TestCase):
         for name in ['native/save.bin','research/history.md','native/capture.json']:
             self.assertEqual(self.exercise(name,'Invented data'),1)
 
+    def test_inherited_funding_configuration_is_not_publication_source(self):
+        self.assertEqual(self.exercise('.github/FUNDING.yml', 'custom: []\n'), 1)
+
     def test_index_blob_is_checked_instead_of_working_copy(self):
         self.assertEqual(self.exercise('native/example.cpp','bad\0blob',changed_text='// Clean working copy'),1)
 

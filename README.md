@@ -1,8 +1,14 @@
-# Shining Force III Recomp — Scenarios 1, 2 & 3
+# Shining Force III Recomp — Traditional Chinese integration
 
 **Shining Force III Recomp (Shining Force 3 Recomp)** is an experimental native PC static recompilation of Sega Saturn's **Shining Force III**. It supports the original USA Scenario 1 and selected translated editions of Scenarios 1–3 through exact-content disc profiles. The application generates C++ from your own disc's SH-2 code and compiles it locally using bundled tools. The runtime supplies Saturn graphics, sound, storage and other hardware services. This is a static recompilation, rather than a byte-matching source decompilation.
 
-## Latest release improvements — v0.9.5
+## Fork status
+
+This is an independent development fork of [mattkuhnQAAI/sfiii-native](https://github.com/mattkuhnQAAI/sfiii-native), initially based on upstream v0.9.5 source at commit `336035e90d5497e3557191283503eb8d8cc069a7`. Its goal is to integrate Traditional Chinese localization for Scenarios 1–3 using [ShiningForce3-TC-Patch](https://github.com/Chienlin1014/ShiningForce3-TC-Patch), while preserving existing upstream compatibility and features.
+
+Traditional Chinese support is planned, not implemented or validated. This fork has not published a release. Translation assets, game images and generated game executables are not included; any future integration must respect third-party permissions and keep game-derived files local. The release history, screenshots, downloads and validation evidence below refer to the upstream project, not this fork's own release or test results.
+
+## Upstream release improvements — v0.9.5
 
 - **16:10 is the first widescreen option.** It shows more scenery than 4:3 while exposing less terrain draw-in at the sides. The Graphics menu still offers 16:9, and existing aspect-ratio preferences carry over.
 - **Floor and wall filtering.** Enable it in the Graphics menu at 2× or higher to smooth supported map textures across Scenarios 1–3. Character sprites and the HUD retain their original sharp sampling. Preparation includes the material fingerprints, so the filter works with original graphics without an optional artwork pack.
@@ -40,9 +46,9 @@ The display options introduced in v0.9.0 remain available, including 9× renderi
 
 See the [v0.9.2 release notes](https://github.com/mattkuhnQAAI/sfiii-native/releases/tag/v0.9.2), [v0.9.1 notes](docs/release-v0.9.1.md), [community PR review](docs/pr-review-2026-11.md), and [display controls](docs/USAGE.md#display).
 
-## Downloads
+## Upstream downloads (reference)
 
-The latest release is [**v0.9.5**](https://github.com/mattkuhnQAAI/sfiii-native/releases/tag/v0.9.5). Extract the complete application archive. **Prepare game** uses the bundled tools.
+The upstream baseline release is [**v0.9.5**](https://github.com/mattkuhnQAAI/sfiii-native/releases/tag/v0.9.5). Extract the complete application archive. **Prepare game** uses the bundled tools.
 
 | Platform | Download | Validation scope |
 | --- | --- | --- |
@@ -53,7 +59,7 @@ The latest release is [**v0.9.5**](https://github.com/mattkuhnQAAI/sfiii-native/
 
 Checksums and platform validation summaries accompany the release. Builds contain **no disc images, BIOS, extracted assets, generated game programs, artwork packs or saves**. No BIOS is required by this runtime. Complete campaigns and hardware-faithful rendering/audio have not been fully validated.
 
-## Registered game editions
+## Upstream registered game editions
 
 v0.9.3 registers **15 exact-content profiles**, including eight experimental registrations from v0.9.1 and v0.9.2 and one new experimental profile. Disc identification was checked locally for the original six and the new Scenario 3 variant. The existing-edition route results below include earlier releases. v0.9.3 adds local evidence for the original Japanese Scenario 3 edition. A filename or translation-version label alone does not establish compatibility.
 
@@ -116,7 +122,7 @@ These older Windows captures illustrate actual native rendering and optional art
 
 ![Experimental original-graphics widescreen](https://github.com/mattkuhnQAAI/sfiii-native/releases/download/v0.4.0-preview1/screenshot-scenario2-widescreen-5x.png)
 
-## Status and validation
+## Upstream status and validation
 
 The v0.9.2 Windows candidate passed the six required runtime regressions and compiled-entry emission checks. A fresh packaged preparation of the new Scenario 3 image passed recorded title and harbor routes. An expanded comparison against the earlier Scenario 3 image reached the tested routes, but several battle and intro frame or video-memory comparisons differed and are not counted as passing comparisons. The GPU regression suite passed **223 shader cases** locally on Vulkan.
 
@@ -126,15 +132,13 @@ Source tests, static module findings, native-state coverage and hardware-model f
 
 Remaining limits include earlier camera-angle/object-transform quantization, complex coefficient/window/background paths, incomplete game-side widescreen culling, optional AI widescreen alignment, high-resolution capture hiccups and full-campaign validation. Resolution stays selected; sustained rendering overload can exceed the available performance. [Development details](docs/DEVELOPMENT.md) and [previous release evidence](docs/release-v0.8.0.md).
 
-## Upcoming features
+## Upstream development priorities
 
 Priorities are faithful gameplay, graphics, audio and reliable saves: expand towns/battles/menu/spell/transition coverage; improve remaining camera/background/widescreen paths; validate more save transfers and snapshot positions; and register additional exact disc editions. Premium Disc remains deferred. Broader artwork extraction/matching and platform gameplay checks need separate validation. No completion dates or universal compatibility guarantees are implied.
 
-## Support development
-
-If you'd like to support development and testing, you can [leave a tip via PayPal](https://paypal.me/mattkuhn14). Contributions are optional; the project remains free and supplies no game data.
-
 ## Credits and licensing
+
+This fork builds on [SFIII Native](https://github.com/mattkuhnQAAI/sfiii-native) by its original contributors. For upstream development and support information, see the upstream repository. The planned Traditional Chinese integration acknowledges the translation and patch contributors credited by [ShiningForce3-TC-Patch](https://github.com/Chienlin1014/ShiningForce3-TC-Patch); no permission to redistribute its resources is implied.
 
 Built on [saturn-recomp](https://github.com/callumjenkins/saturn-recomp), derived from [saturnkit](https://github.com/vs-sr-dev/saturnkit). SFIII format/module research uses [SF3Tools](https://github.com/Synival/sf3tools). Controller mappings use [SDL_GameControllerDB](https://github.com/mdqinc/SDL_GameControllerDB); rendering and input use [SDL3](https://github.com/libsdl-org/SDL).
 
