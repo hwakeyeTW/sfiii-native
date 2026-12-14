@@ -89,6 +89,9 @@
 !/tools/Load Native State.cmd
 !/tools/runtime-diagnostics.patch
 !/tools/windows.cmake
+!/tools/localization/
+/tools/localization/*
+!/tools/localization/resource_plan.py
 !/tools/tests/
 !/tools/offline-assets/
 __pycache__/
