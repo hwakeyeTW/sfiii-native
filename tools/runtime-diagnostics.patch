@@ -1997,7 +1997,7 @@ index 5b42ace..8e60443 100644
      }
  }
 diff --git a/runtime/src/machine/cdblock.cpp b/runtime/src/machine/cdblock.cpp
-index cd8076398d786d0bb921ac719be6e418f14c79b9..1c379eb048cdb7a3bb1fbbfe89e51e341aacd683 100644
+index cd8076398d786d0bb921ac719be6e418f14c79b9..7ca687ecf7fec3f6a39b5d11763ace97e392bb55 100644
 --- a/runtime/src/machine/cdblock.cpp
 +++ b/runtime/src/machine/cdblock.cpp
 @@ -457,12 +457,12 @@ static void command() {
@@ -2083,14 +2083,21 @@ index cd8076398d786d0bb921ac719be6e418f14c79b9..1c379eb048cdb7a3bb1fbbfe89e51e34
          break;
      case 0x67: answer(status_hi(), 0, 0, 0); g_hirq |= CMOK; break;   // Get Copy Error: none
      case 0x70: {                                // Change Directory
-@@ -613,6 +613,7 @@ static uint16_t next_word() {
+@@ -613,12 +613,14 @@ static uint16_t next_word() {
  }
-
+ 
  void cd_init() {
 +    cdrom_seal_effective_mount(); // no view switch after guest CD initialization
      reset_all();
      g_cddev = 0;                                // as the BIOS leaves it after reading the boot files
      g_status = ST_PAUSE;
+     g_fad = 150;
+     g_seek_until = 0;
+     g_fs_done = 0;
++    g_dir.clear();                              // reload the root from the current disc/view
+     g_root_known = false;
+     g_repeat = g_repeat_left = 0;
+     g_audio_play = false;
 diff --git a/runtime/src/machine/cdrom.cpp b/runtime/src/machine/cdrom.cpp
 index e1918bad7f21a4817fd52a0b676c6db0c0b720f7..21db00162d00c4d22cf50570b53fcec3bdc79154 100644
 --- a/runtime/src/machine/cdrom.cpp
@@ -5419,10 +5426,10 @@ index 0000000..9721cde
 +}
 diff --git a/runtime/tests/sf3_effective_view_test.cpp b/runtime/tests/sf3_effective_view_test.cpp
 new file mode 100644
-index 0000000000000000000000000000000000000000..9eb925af695155e5045677d64a816fcbe76d4d7b
+index 0000000000000000000000000000000000000000..191731d7ee2bb0014277c35d225bd241c2463306
 --- /dev/null
 +++ b/runtime/tests/sf3_effective_view_test.cpp
-@@ -0,0 +1,168 @@
+@@ -0,0 +1,218 @@
 +// Frozen invented P2 golden; real Runtime/CD Block, no private shim.
 +#include "saturn.h"
 +#include "sf3_effective_view.h"
@@ -5521,6 +5528,56 @@ index 0000000000000000000000000000000000000000..9eb925af695155e5045677d64a816fcb
 +    clear();record(tr,play(lead,1));auto stop=sat_now()+300000000;while(sat_now()<stop)tick();require(ask(0x5100)[3]==0,"raw leadout no data");record(tr,ask(0x0000));ask(0x1100);
 +    Raw out{};require(!cdrom_read(lead,out.data())&&!cdrom_read(149,out.data()),"raw boundaries");return tr;
 +}
++// Each case deliberately populates the old root, then uses only the new-session
++// boundary. In particular, no Change Directory (0x70), or earlier filesystem
++// access, is allowed before the command under test.
++static bool matches_info(const std::vector<uint16_t>& w,std::pair<uint32_t,uint32_t> r){
++    return w.size()==6&&(uint32_t(w[0])<<16|w[1])==r.first&&(uint32_t(w[2])<<16|w[3])==r.second;
++}
++static void root_cache_rebind(const fs::path& p,bool split,const std::vector<Raw>& base,const std::vector<Raw>& oracle){
++    auto old_records=oracle_records(base),new_records=oracle_records(oracle);
++    require(old_records.size()==95&&new_records.size()==95&&old_records[12]==std::make_pair(183u,1000u)&&new_records[12]==std::make_pair(266u,3000u),"frozen root rebind expectations");
++    bool all=true;
++    for(bool accurate:{false,true})for(bool to_view:{true,false})for(unsigned first:{0x72u,0x73u,0x74u}){
++        auto open_session=[&](bool view){
++            std::string error;
++            require(cdrom_open(as_utf8(p/"disc.cue")),"root rebind source open");
++            if(view)require(mount(p,expected(split),error),error.c_str());
++            init(accurate);
++        };
++        const auto& before=to_view?old_records:new_records;
++        const auto& after=to_view?new_records:old_records;
++        const auto& raw=to_view?oracle:base;
++        open_session(!to_view);root_dir();
++        require(matches_info(info(12),before[12]),"old root cache actually populated");
++        open_session(to_view);
++        bool ok=true;auto want=after[12];
++        std::cout<<"ROOT_CACHE_REBIND "<<(split?"split":"combined")<<' '<<(accurate?"accurate":"normal")<<' '<<(to_view?"legacy->V3":"V3->legacy")<<" first=0x"<<std::hex<<first<<std::dec<<" expected="<<want.first<<'/'<<want.second;
++        if(first==0x74){
++            // Read File is the very first filesystem command of this session.
++            begin_play();auto reply=ask(0x7400,0,0,12);
++            unsigned fad=(uint32_t(reply[2]&0xff)<<16)|reply[3];
++            require(until([]{return hirq()&0x10;}),"root rebind Read File completion");
++            unsigned n=ask(0x5100)[3];require(n>=1&&n<=2,"root rebind actual sector count bounded");
++            auto got=data(n,2048);Bytes expected_bytes;
++            for(unsigned j=0;j<sectors(want.second);j++){
++                const auto& sector=raw.at(want.first+j-F);
++                expected_bytes.insert(expected_bytes.end(),sector.begin()+16,sector.begin()+2064);
++            }
++            ok=reply[1]==0x4101&&fad==want.first&&n==sectors(want.second)&&got==expected_bytes;
++            std::cout<<" actual_fad="<<fad<<" sectors="<<n<<" expected_sectors="<<sectors(want.second)<<" bytes="<<got.size()<<" payload="<<(got==expected_bytes?"EXACT":"MISMATCH");
++        }else{
++            if(first==0x72){auto scope=ask(0x7200);ok=scope[1]==93&&scope[2]==0x0100&&scope[3]==2;std::cout<<" scope="<<scope[1]<<'/'<<scope[3];}
++            auto w=info(12);ok=matches_info(w,want)&&ok;
++            if(w.size()==6)std::cout<<" actual="<<(uint32_t(w[0])<<16|w[1])<<'/'<<(uint32_t(w[2])<<16|w[3]);
++        }
++        // Also bind a shrink record and shifted CDDA record to the new root.
++        ok=matches_info(info(13),after[13])&&matches_info(info(94),after[94])&&ok;
++        std::cout<<' '<<(ok?"PASS":"FAIL")<<std::endl;
++        all=all&&ok;++checks;
++    }
++    require(all,"ROOT_CACHE_REBIND first-access regression");
++}
 +static void denied(const fs::path& p,const Sf3ViewExpected& e,const std::vector<Raw>& before,const std::string& id,const char* reason){std::string error;check(!mount(p,e,error)&&!error.empty(),reason);check(cdrom_effective_view_id()==id&&snapshot()==before,"denial preserves ID/geometry/bytes");}
 +struct Temp{fs::path path;Temp(){path=fs::temp_directory_path()/("sf3-view-"+std::to_string(std::chrono::steady_clock::now().time_since_epoch().count()));require(fs::create_directory(path),"temp directory");}~Temp(){std::error_code ec;fs::remove_all(path,ec);}};
 +static Bytes changed(const Bytes& original,const std::string& from,const std::string& to){std::string s(original.begin(),original.end());size_t at=s.find(from);require(at!=std::string::npos,"negative edit");s.replace(at,from.size(),to);return Bytes(s.begin(),s.end());}
@@ -5588,7 +5645,7 @@ index 0000000000000000000000000000000000000000..9eb925af695155e5045677d64a816fcb
 +    require(argc==2,"usage: sf3_effective_view_tests <fixed invented fixture directory>");auto dir=utf8_path(argv[1]);golden_inputs(dir);
 +    check(sha256("abc")=="ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad","SHA256 known vector");SHA1 h;h.update("a",1);h.update("bc",2);check(h.hex()=="a9993e364706816aba3e25717850c26c9cd0d89d","SHA1 known vector");
 +    check(cdrom_open(as_utf8(dir/"oracle/disc.cue")),"physical oracle open");auto oracle=snapshot();check(oracle.size()==270,"270 physical raw sectors");auto normal=commands(false,oracle);auto accurate=commands(true,oracle);
-+    for(bool split:{false,true}){auto p=dir/(split?"split":"combined");auto e=expected(split);std::string error;check(cdrom_open(as_utf8(p/"disc.cue")),"legacy source open");auto base=snapshot();auto legacy=commands(false,base,true);check(cdrom_open(as_utf8(p/"disc.cue")),"reopen before activation");check(mount(p,e,error),error.c_str());check(snapshot()==oracle,"270/270 raw sectors exact");check(commands(false,oracle)==normal,"normal command transcript exact");check(commands(true,oracle)==accurate,"accurate command transcript exact");check(cdrom_open(as_utf8(p/"disc.cue"))&&snapshot()==base,"legacy raw restored");check(commands(false,base,true)==legacy,"legacy command transcript exact");lifecycle(p,split,oracle);std::cout<<(split?"split":"combined")<<" 270/270 full raw; 93/93 FIDs; normal/accurate transcript exact; lifecycle PASS\n";}
++    for(bool split:{false,true}){auto p=dir/(split?"split":"combined");auto e=expected(split);std::string error;check(cdrom_open(as_utf8(p/"disc.cue")),"legacy source open");auto base=snapshot();root_cache_rebind(p,split,base,oracle);check(cdrom_open(as_utf8(p/"disc.cue")),"legacy open after rebind cases");auto legacy=commands(false,base,true);check(cdrom_open(as_utf8(p/"disc.cue")),"reopen before activation");check(mount(p,e,error),error.c_str());check(snapshot()==oracle,"270/270 raw sectors exact");check(commands(false,oracle)==normal,"normal command transcript exact");check(commands(true,oracle)==accurate,"accurate command transcript exact");check(cdrom_open(as_utf8(p/"disc.cue"))&&snapshot()==base,"legacy raw restored");check(commands(false,base,true)==legacy,"legacy command transcript exact");lifecycle(p,split,oracle);std::cout<<(split?"split":"combined")<<" 270/270 full raw; 93/93 FIDs; normal/accurate transcript exact; lifecycle PASS\n";}
 +    golden_inputs(dir);std::cout<<"SF3-A-VIEW-3 "<<checks<<" checks, 0 failed\n";return 0;
 +}catch(const std::exception& e){std::cerr<<"SF3 effective view test failure: "<<e.what()<<"\n";return 1;}}
 diff --git a/src/saturnrecomp/recomp/__main__.py b/src/saturnrecomp/recomp/__main__.py
