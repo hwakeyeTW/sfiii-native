@@ -29,6 +29,17 @@ class SourcePackageTests(unittest.TestCase):
     def test_source_is_accepted(self):
         self.assertEqual(self.exercise('native/example.cpp','// Invented source\n'),0)
 
+    def test_governance_files_are_accepted(self):
+        for name in ['AGENTS.md', 'tasks/plan.md']:
+            with self.subTest(name=name):
+                self.assertEqual(self.exercise(name, '# Synthetic governance\n'), 0)
+
+    def test_unapproved_governance_paths_are_rejected(self):
+        for name in ['AGENTS.md.bak', 'tasks/todo.md', 'tasks/plan.md.bak',
+                     'tasks/nested/plan.md', 'tasks/AGENTS.md']:
+            with self.subTest(name=name):
+                self.assertEqual(self.exercise(name, '# Synthetic governance\n'), 1)
+
     def test_debug_and_binary_paths_are_rejected_even_as_plain_text(self):
         for name in ['native/save.bin','research/history.md','native/capture.json']:
             self.assertEqual(self.exercise(name,'Invented data'),1)

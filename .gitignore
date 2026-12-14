@@ -3,6 +3,10 @@
 !/.gitignore
 !/.gitattributes
 !/README.md
+!/AGENTS.md
+!/tasks/
+/tasks/*
+!/tasks/plan.md
 !/LICENSE
 !/THIRD_PARTY.md
 !/dependencies.json
