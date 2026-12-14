@@ -8,6 +8,18 @@ The root MIT license applies to this project's original source, not Sega game co
 
 Copyright (c) 2026 Samuele Voltan. Copyright (c) 2026 Callum Jenkins. MIT license; the complete notice is retained in `LICENSES/saturn-recomp.txt`. Setup obtains the upstream source rather than vendoring it here. Its `THIRD_PARTY.md` and source notices cover Musashi, SoftFloat, minicoro, stb_truetype, Inter, Dear ImGui and MAME-derived sound behavior. Keep those notices with any redistributed upstream runtime code or permitted runtime binaries. The optional Mednafen-derived GPL rasterizer is not enabled by the supported build configuration.
 
+## TC-Patch Mode1 sector arithmetic
+
+The dormant SF3-A-VIEW-3 Runtime consumer reuses only the scalar MODE1 EDC/ECC
+mathematics from [ShiningForce3-TC-Patch](https://github.com/Chienlin1014/ShiningForce3-TC-Patch),
+`tools/winpatcher/SF3TCPatcher.cs` (`Ecc.Encode`), revision
+`0107152761bec6151cf58388ec2de81841eaf95f`, blob
+`486534401d52037b598f46ed613b931bc91d0866`. MIT Copyright (c) 2026 Chienlin;
+retain `LICENSES/TC-Patch.txt` (license revision
+`9d79db0d48bfc0c460b79b755c4e638d68641175`). This reuse does not include the
+TC-Patch image writer, game assets, translation text, names, fonts or resource
+payloads, nor grant redistribution rights to excluded third-party content.
+
 ## SDL3 and controller mappings
 
 SDL3 is distributed under the zlib license; its downloaded development archive contains its notices. SDL_GameControllerDB uses the zlib license and keeps author/contributor details in its upstream repository. The build copies its `LICENSE` as `CONTROLLER-DATABASE-LICENSE.txt` into the local work folder.

@@ -1997,7 +1997,7 @@ index 5b42ace..8e60443 100644
      }
  }
 diff --git a/runtime/src/machine/cdblock.cpp b/runtime/src/machine/cdblock.cpp
-index cd80763..5ad1575 100644
+index cd8076398d786d0bb921ac719be6e418f14c79b9..7ca687ecf7fec3f6a39b5d11763ace97e392bb55 100644
 --- a/runtime/src/machine/cdblock.cpp
 +++ b/runtime/src/machine/cdblock.cpp
 @@ -457,12 +457,12 @@ static void command() {
@@ -2083,14 +2083,76 @@ index cd80763..5ad1575 100644
          break;
      case 0x67: answer(status_hi(), 0, 0, 0); g_hirq |= CMOK; break;   // Get Copy Error: none
      case 0x70: {                                // Change Directory
-diff --git a/runtime/src/machine/cdrom.cpp b/runtime/src/machine/cdrom.cpp
-index e1918ba..453fb8f 100644
---- a/runtime/src/machine/cdrom.cpp
-+++ b/runtime/src/machine/cdrom.cpp
-@@ -98,11 +98,6 @@ static const CueFile* file_of(const Image& im, uint32_t fad) {
-     return nullptr;
+@@ -613,12 +613,14 @@ static uint16_t next_word() {
  }
  
+ void cd_init() {
++    cdrom_seal_effective_mount(); // no view switch after guest CD initialization
+     reset_all();
+     g_cddev = 0;                                // as the BIOS leaves it after reading the boot files
+     g_status = ST_PAUSE;
+     g_fad = 150;
+     g_seek_until = 0;
+     g_fs_done = 0;
++    g_dir.clear();                              // reload the root from the current disc/view
+     g_root_known = false;
+     g_repeat = g_repeat_left = 0;
+     g_audio_play = false;
+diff --git a/runtime/src/machine/cdrom.cpp b/runtime/src/machine/cdrom.cpp
+index e1918bad7f21a4817fd52a0b676c6db0c0b720f7..21db00162d00c4d22cf50570b53fcec3bdc79154 100644
+--- a/runtime/src/machine/cdrom.cpp
++++ b/runtime/src/machine/cdrom.cpp
+@@ -10,6 +10,7 @@
+ // record is rewritten to point past this disc's lead-out, where its sectors are the other disc's, and a
+ // borrowed track's sectors are the other disc's track, sector for sector, silent past its end.
+ #include "saturn.h"
++#include "sf3_effective_view.h"
+ #include <algorithm>
+ #include <array>
+ #include <cstdio>
+@@ -29,6 +30,13 @@ struct Borrowed { uint32_t fad, sectors, other_fad; };      // a file's sectors
+ static std::vector<Borrowed> g_borrowed;
+ static std::map<uint32_t, std::array<uint8_t, 2352>> g_rewritten;   // directory sectors as served
+ static std::vector<int> g_borrowed_tracks;
++static std::unique_ptr<sf3_view::EffectiveView> g_effective;
++static bool g_mount_sealed=false;
++static std::string g_base_cue;
++std::string cdrom_effective_view_id(){return g_effective?g_effective->id():std::string{};}
++void cdrom_seal_effective_mount(){g_mount_sealed=true;}
++static void close_image(Image& im){for(auto& f:im.files)std::fclose(f.f);im=Image{};}
++
+
+ static uint32_t msf(const std::string& s) {
+     int m = 0, sec = 0, fr = 0;
+@@ -90,7 +98,23 @@ static bool open_image(const std::string& cue, Image& im) {
+     return true;
+ }
+
+-bool cdrom_open(const std::string& cue) { return open_image(cue, g_disc); }
++bool cdrom_open(const std::string& cue) {
++    g_effective.reset();g_mount_sealed=false;g_base_cue.clear();close_image(g_other);
++    g_borrowed.clear();g_rewritten.clear();g_borrowed_tracks.clear();
++    if(!open_image(cue,g_disc)){close_image(g_disc);return false;}
++    g_base_cue=cue;return true;
++}
++bool cdrom_mount_effective_view(const std::string& cue,const std::string& descriptor,const std::string& donor,const std::string& meta,const Sf3ViewExpected& expected,std::string& error){
++    if(g_mount_sealed||!g_borrowed.empty()||!g_borrowed_tracks.empty()||!g_rewritten.empty()||!g_other.files.empty()||(!g_base_cue.empty()&&g_base_cue!=cue)){error="VIEW_MOUNT_STATE";return false;}
++    try{
++        auto next=std::make_unique<sf3_view::EffectiveView>(sf3_view::utf8_path(cue),sf3_view::utf8_path(descriptor),sf3_view::utf8_path(donor),sf3_view::utf8_path(meta),expected);
++        sf3_view::require(!g_effective||g_effective->same_source(*next),"VIEW_SOURCE_SWITCH");
++        // All validation is staged. Commit only after the final check; keep the
++        // verified handles and immutable artifact buffers, never reopen them.
++        std::string next_cue=cue;
++        g_effective=std::move(next);g_base_cue.swap(next_cue);error.clear();return true;
++    }catch(const sf3_view::AdmissionError& e){error=e.what();return false;}catch(const std::exception&){error="VIEW_INPUT_INVALID";return false;}
++}
+
+ static const CueFile* file_of(const Image& im, uint32_t fad) {
+     for (const CueFile& f : im.files)
+@@ -98,11 +122,6 @@ static const CueFile* file_of(const Image& im, uint32_t fad) {
+     return nullptr;
+ }
+
 -bool cdrom_is_audio(uint32_t fad) {
 -    const CueFile* f = file_of(g_disc, fad);
 -    return f && f->audio;
@@ -2099,11 +2161,12 @@ index e1918ba..453fb8f 100644
  // The track holding `fad`, and where the next begins.
  static const CueTrack* track_at(const Image& im, uint32_t fad, uint32_t& end) {
      for (size_t i = 0; i < im.tracks.size(); ++i) {
-@@ -112,6 +107,12 @@ static const CueTrack* track_at(const Image& im, uint32_t fad, uint32_t& end) {
+@@ -112,6 +131,13 @@ static const CueTrack* track_at(const Image& im, uint32_t fad, uint32_t& end) {
      return nullptr;
  }
- 
+
 +bool cdrom_is_audio(uint32_t fad) {
++    if(g_effective)return fad>=g_effective->audio()&&fad<g_effective->leadout();
 +    uint32_t end = 0;
 +    const CueTrack* track = track_at(g_disc, fad, end);
 +    return track && track->audio && file_of(g_disc, fad);
@@ -2112,6 +2175,45 @@ index e1918ba..453fb8f 100644
  static bool read_image(const Image& im, uint32_t fad, uint8_t* raw) {
      const CueFile* f = file_of(im, fad);
      if (!f) return false;
+@@ -127,6 +153,14 @@ static bool read_image(const Image& im, uint32_t fad, uint8_t* raw) {
+ }
+
+ bool cdrom_read(uint32_t fad, uint8_t* raw) {
++    if(g_effective){
++        if(fad<150||fad>=g_effective->leadout())return false;
++        // Some existing CD Block callers assume an in-range read succeeds.
++        // Fatal on verification failure, rather than return stale/zero bytes or
++        // let the guest continue with partially loaded data.
++        if(!g_effective->read(fad,raw))sat_fatal("effective view source verification failed");
++        return true;
++    }
+     if (auto it = g_rewritten.find(fad); it != g_rewritten.end()) {
+         std::memcpy(raw, it->second.data(), 2352);
+         return true;
+@@ -153,13 +187,14 @@ bool cdrom_read(uint32_t fad, uint8_t* raw) {
+ }
+
+ int cdrom_tracks(CdTrack* out, int max) {
++    if(g_effective){int n=0;if(max>0)out[n++]={150,0x41};if(max>1)out[n++]={g_effective->audio(),0x01};return n;}
+     int n = 0;
+     for (const CueTrack& t : g_disc.tracks)
+         if (n < max) out[n++] = {t.fad, t.audio ? 0x01u : 0x41u};
+     return n;
+ }
+
+-uint32_t cdrom_leadout() { return g_disc.leadout; }
++uint32_t cdrom_leadout() { return g_effective?g_effective->leadout():g_disc.leadout; }
+
+ // ---- ISO 9660 ----------------------------------------------------------------------------
+ using Reader = std::function<bool(uint32_t fad, uint8_t* raw)>;
+@@ -239,6 +274,7 @@ static void put_both_endian(uint8_t* p, uint32_t v) {
+ }
+
+ bool cdrom_borrow(const std::string& other_cue, const std::string& files, const std::string& tracks, std::string& error) {
++    if(g_effective){error="VIEW_LEGACY_MIX";return false;}
+     for (CueFile& f : g_other.files) std::fclose(f.f);
+     g_other = Image{};
+     g_borrowed.clear();
 diff --git a/runtime/src/machine/machine.cpp b/runtime/src/machine/machine.cpp
 index a17d926..525dd36 100644
 --- a/runtime/src/machine/machine.cpp
@@ -2457,10 +2559,18 @@ index 33a2cdd..6b783ff 100644
          }
          uint32_t v = u == 1 ? ld8(sar) : u == 2 ? ld16(sar) : ld32(sar);
 diff --git a/runtime/src/machine/saturn.h b/runtime/src/machine/saturn.h
-index 6cbd98f..d13137d 100644
+index 6cbd98fee76906be4f8dce8901a0a5335e193f3c..7c8a5ecd385a1fbbe1e4ed0763cb015ffe6d6de0 100644
 --- a/runtime/src/machine/saturn.h
 +++ b/runtime/src/machine/saturn.h
-@@ -55,6 +55,7 @@ struct SaturnConfig {
+@@ -27,6 +27,7 @@
+ #pragma once
+ #include "saturn/sh2.h"
+ #include <cstdint>
++#include <array>
+ #include <string>
+ #include <vector>
+
+@@ -55,6 +56,7 @@ struct SaturnConfig {
      bool headless = false;          // no window
      bool fullscreen = false;        // or as the settings say
      int scale = 0;                  // the window: 320x240 times this; 0: as the settings say
@@ -2468,15 +2578,15 @@ index 6cbd98f..d13137d 100644
      std::string settings;           // the player's settings file (host.cpp); "-": none, the defaults; empty: settings.ini
                                      // in saturn-recomp's directory in the user's data directory
      std::string wav;                // the run's sound to this file (16-bit stereo, 44 100 Hz)
-@@ -104,6 +105,7 @@ void slave_idle_check(uint32_t ftcsr);   // the slave read its FTCSR: yield if n
+@@ -104,6 +106,7 @@ void slave_idle_check(uint32_t ftcsr);   // the slave read its FTCSR: yield if n
  void slave_kick();                  // SINIT: the slave's input capture, and the CPU to it
  void master_poll_devices();
  bool state_slave_busy();            // the slave is on: no dump can be taken (state.cpp)
 +void machine_capture_debug(const std::string& directory);
- 
+
  // ---- dumps of the machine (state.cpp; state.h for the parts) ----------------------------------
  void state_enable();                // the run has safe moments: a game's task switch
-@@ -112,10 +114,18 @@ void state_poll();                  // from the master's polls: dumps due, a sto
+@@ -112,10 +115,18 @@ void state_poll();                  // from the master's polls: dumps due, a sto
  void state_point(SH2Context& c);    // a safe moment: c's registers and PC are all the run needs to go on
  void state_stop(const char* why);   // the run stops at the next dump, or soon without one
  void state_finish();                // the last dump written
@@ -2492,9 +2602,24 @@ index 6cbd98f..d13137d 100644
  void sh2_set_active_slot(int i, const SH2Module* m);
 +uint64_t sh2_active_head(int i);
 +void sh2_set_active_head(int i, uint64_t head);
- 
+
  // ---- the BIOS (bios.cpp) -----------------------------------------------------------
  void bios_boot();                   // the state the BIOS leaves, the 1st read file loaded
+@@ -170,6 +181,14 @@ void agent_poll();                   // pause for the agent's commands, if a ste
+
+ // ---- CD block (cdblock.cpp, cdrom.cpp) ------------------------------------------------
+ bool cdrom_open(const std::string& cue);
++// Dormant V3 API; expected identities must originate outside the candidate.
++struct Sf3ViewExpected {
++    std::string descriptor_sha256,resource_plan_id,geometry_id,view_id;
++    std::array<std::string,3> source_ids,target_ids;
++};
++bool cdrom_mount_effective_view(const std::string& cue,const std::string& descriptor,const std::string& donor,const std::string& meta,const Sf3ViewExpected& expected,std::string& error);
++std::string cdrom_effective_view_id();
++void cdrom_seal_effective_mount();
+ bool cdrom_read(uint32_t fad, uint8_t* raw2352);      // false outside the disc
+ bool cdrom_is_audio(uint32_t fad);
+ struct CdTrack { uint32_t fad, ctrladr; };
 diff --git a/runtime/src/machine/scudsp.cpp b/runtime/src/machine/scudsp.cpp
 index ef4f660..26a52aa 100644
 --- a/runtime/src/machine/scudsp.cpp
@@ -2681,6 +2806,375 @@ index ef4f660..26a52aa 100644
                  break;
              }
          }
+diff --git a/runtime/src/machine/sf3_effective_view.h b/runtime/src/machine/sf3_effective_view.h
+new file mode 100644
+index 0000000000000000000000000000000000000000..c24d199f70ffc75470b4d313daa0c4d4f2e371e0
+--- /dev/null
++++ b/runtime/src/machine/sf3_effective_view.h
+@@ -0,0 +1,169 @@
++#pragma once
++// Dormant SF3-A-VIEW-3 consumer. No allocator, patch engine or game-specific FAD.
++#include "sf3_verified_source.h"
++#include "sf3_mode1_sector.h"
++#include <set>
++#include <map>
++#include <sstream>
++#include <utility>
++namespace sf3_view {
++constexpr uint32_t F=150,S=2048,RAW=2352,MaxFad=450000,MaxRecords=4096,MaxRoot=256,MaxFile=64*1024*1024,MaxTotal=256*1024*1024;
++constexpr const char* Schema="SF3-A-VIEW-3",*Semantics="mode1-2352-stored-index00-index01-a-tail-zero-edc-ecc-v1",*Config="zh-Hant-hagane-on-optins-off";
++using Tokens=std::vector<std::string>;
++using Range=std::pair<uint32_t,uint32_t>;
++inline uint32_t number(const std::string& x){
++    require(!x.empty()&&x.size()<=10&&(x.size()==1||x[0]!='0'),"VIEW_NUMBER");uint64_t n=0;
++    for(char c:x){require(c>='0'&&c<='9',"VIEW_NUMBER");n=n*10+c-'0';}
++    require(n<=2147483647,"VIEW_LIMIT");return uint32_t(n);
++}
++inline std::string digest(const std::string& s,size_t n=64){require(s.size()==n&&s.find_first_not_of("0123456789abcdef")==std::string::npos,"VIEW_DIGEST");return s;}
++inline uint32_t sectors(uint32_t n){return uint32_t((uint64_t(n)+S-1)/S);}
++inline bool zero(const uint8_t* p,size_t n){return std::all_of(p,p+n,[](uint8_t b){return b==0;});}
++inline std::string upper(std::string s){for(char& c:s)if(c>='a'&&c<='z')c=char(c-'a'+'A');return s;}
++inline bool safe_part(const std::string& s){
++    if(s.empty()||s.size()>240||s=="."||s==".."||s.back()=='.'||s.back()==' ')return false;
++    for(unsigned char c:s)if(c<32||c==127||std::string("<>:\"/\\|?*").find(char(c))!=std::string::npos)return false;
++    auto stem=upper(s.substr(0,s.find('.')));
++    return stem!="CON"&&stem!="PRN"&&stem!="AUX"&&stem!="NUL"&&!(stem.size()==4&&(stem.substr(0,3)=="COM"||stem.substr(0,3)=="LPT")&&stem[3]>='1'&&stem[3]<='9');
++}
++inline bool logical_name(const std::string& s){
++    if(s.size()<2||s.size()>64||s[0]!='/'||!safe_part(s.substr(1)))return false;
++    for(size_t i=1;i<s.size();i++){char c=s[i];if(!((c>='A'&&c<='Z')||(c>='0'&&c<='9')||c=='_'||(i>1&&c=='.')))return false;}return true;
++}
++inline Identity identity(const Tokens& t,size_t at){return {number(t.at(at)),digest(t.at(at+1),40),digest(t.at(at+2))};}
++struct Record {std::string name,kind,before,after;uint32_t fid,offset,old_fad,old_size,fad,size,donor;bool has_donor;};
++struct Descriptor {
++    std::string resource,geometry_id,view_id;std::array<std::string,3> source_ids,target_ids;
++    Identity cue{},donor{},meta{};std::vector<Identity> files;std::array<Identity,3> tracks;
++    uint32_t old_end,end,old_audio,audio,old_lead,lead,root,root_n;
++    std::vector<Record> records;std::vector<Range> zeros,metadata;
++};
++inline Descriptor parse(const Bytes& bytes,const Sf3ViewExpected& expected){
++    require(sha256(bytes.data(),bytes.size())==digest(expected.descriptor_sha256),"VIEW_EXPECTED_DIGEST");
++    std::string raw(bytes.begin(),bytes.end());require(!raw.empty()&&raw.back()=='\n',"VIEW_CANONICAL");
++    std::vector<std::string> lines;std::vector<Tokens> rows;
++    for(size_t pos=0;pos<raw.size();){size_t e=raw.find('\n',pos);auto l=raw.substr(pos,e-pos);require(!l.empty()&&l.front()!=' '&&l.back()!=' '&&l.find("  ")==std::string::npos,"VIEW_CANONICAL");
++        for(unsigned char c:l)require(c>=32&&c<=126,"VIEW_CANONICAL");
++        Tokens t;std::istringstream in(l);std::string tok;while(in>>tok)t.push_back(tok);lines.push_back(l);rows.push_back(std::move(t));pos=e+1;}
++    size_t pos=0;auto peek=[&](const char* k){return pos<rows.size()&&rows[pos][0]==k;};
++    auto take=[&](const char* k,size_t n)->const Tokens&{require(peek(k)&&rows[pos].size()==n+1,"VIEW_ROW");return rows[pos++];};
++    Descriptor d{};take(Schema,0);require(take("semantics",1)[1]==Semantics&&take("config",1)[1]==Config,"VIEW_SCHEMA");
++    d.resource=digest(take("resource_plan_id",1)[1]);require(d.resource==digest(expected.resource_plan_id),"VIEW_EXPECTED_PLAN");
++    auto ids=[&](const char* k,auto& out,const auto& want){const auto& t=take(k,3);for(size_t i=0;i<3;i++){out[i]=digest(t[i+1]);require(out[i]==digest(want[i]),"VIEW_EXPECTED_LOGICAL_IDS");}};
++    ids("source_ids",d.source_ids,expected.source_ids);ids("target_ids",d.target_ids,expected.target_ids);
++    d.cue=identity(take("cue",3),1);require(d.cue.size>0&&d.cue.size<=65536,"VIEW_CUE_LIMIT");
++    while(peek("base_file")){const auto& t=take("base_file",4);require(d.files.size()<2&&number(t[1])==d.files.size(),"VIEW_FILE_ORDER");d.files.push_back(identity(t,2));}
++    require(!d.files.empty(),"VIEW_FILES");size_t ti=0;for(auto name:{"data","pregap","pcm"}){const auto& t=take("track",4);require(t[1]==name,"VIEW_TRACK_ORDER");d.tracks[ti++]=identity(t,2);}
++    std::string geom=std::string("SF3-GEOMETRY-1\n")+Schema+'\n'+Semantics+'\n';geom+=lines.at(pos)+'\n';
++    const auto& g=take("geometry",8);d.old_end=number(g[1]);d.end=number(g[2]);d.old_audio=number(g[3]);d.audio=number(g[4]);d.old_lead=number(g[5]);d.lead=number(g[6]);d.root=number(g[7]);d.root_n=number(g[8]);
++    while(peek("record")){auto line=lines[pos];const auto& t=take("record",11);require(d.records.size()<MaxRecords&&logical_name(t[1])&&(t[4]=="keep"||t[4]=="replace"||t[4]=="audio"),"VIEW_RECORD");
++        bool has=t[9]!="-";d.records.push_back({t[1],t[4],digest(t[10]),digest(t[11]),number(t[2]),number(t[3]),number(t[5]),number(t[6]),number(t[7]),number(t[8]),has?number(t[9]):0,has});
++        geom+=line.substr(0,line.size()-130)+'\n'; // remove two SHA-256 fields including leading spaces
++    }
++    auto ranges=[&](const char* key,std::vector<Range>& out,size_t limit){while(peek(key)){geom+=lines[pos]+'\n';const auto& t=take(key,2);require(out.size()<limit,"VIEW_LIMIT");out.emplace_back(number(t[1]),number(t[2]));}};
++    ranges("zero",d.zeros,MaxRecords);ranges("meta",d.metadata,MaxRoot+1);
++    const auto& donor=take("artifact",4);require(donor[1]=="donor.bin","VIEW_ARTIFACT");d.donor=identity(donor,2);
++    const auto& meta=take("artifact",4);require(meta[1]=="meta.bin","VIEW_ARTIFACT");d.meta=identity(meta,2);
++    d.geometry_id=digest(take("geometry_id",1)[1]);require(d.geometry_id==sha256(geom)&&d.geometry_id==digest(expected.geometry_id),"VIEW_GEOMETRY_ID");
++    std::string body="SF3-VIEW-1\n";for(size_t i=0;i<pos;i++)body+=lines[i]+'\n';
++    d.view_id=digest(take("view_id",1)[1]);require(pos==rows.size()&&d.view_id==sha256(body)&&d.view_id==digest(expected.view_id),"VIEW_VIEW_ID");
++    require(d.records.size()>1&&d.old_end>F+18&&d.old_end<=d.end&&d.end<MaxFad&&d.old_audio>d.old_end&&d.old_lead>d.old_audio&&d.old_lead<=MaxFad&&d.lead<=MaxFad&&uint64_t(d.old_audio)+d.end-d.old_end==d.audio&&uint64_t(d.old_lead)+d.end-d.old_end==d.lead,"VIEW_GEOMETRY");
++    require(d.root>=F+18&&d.root_n>0&&d.root_n<=MaxRoot&&uint64_t(d.root)+d.root_n<=d.old_end,"VIEW_ROOT");
++    require(d.tracks[0].size==(d.old_end-F)*RAW&&d.tracks[1].size==(d.old_audio-d.old_end)*RAW&&d.tracks[2].size==(d.old_lead-d.old_audio)*RAW,"VIEW_TRACK_SIZE");
++    require(d.donor.size<=MaxTotal&&d.meta.size<=(MaxRoot+1)*S&&d.donor.size%S==0&&d.meta.size%S==0,"VIEW_ARTIFACT_LIMIT");return d;
++}
++inline std::string trim(std::string s){auto a=s.find_first_not_of(" \t\r\v\f");if(a==std::string::npos)return {};return s.substr(a,s.find_last_not_of(" \t\r\v\f")-a+1);}
++inline uint32_t msf(const std::string& s){
++    require((s.size()==8||s.size()==9)&&s[s.size()-6]==':'&&s[s.size()-3]==':',"VIEW_CUE_INDEX");
++    auto decimal=[](std::string v){uint32_t n=0;for(char c:v){require(c>='0'&&c<='9',"VIEW_CUE_INDEX");n=n*10+c-'0';}return n;};
++    uint32_t m=decimal(s.substr(0,s.size()-6)),sec=decimal(s.substr(s.size()-5,2)),f=decimal(s.substr(s.size()-2,2));require(sec<60&&f<75,"VIEW_CUE_INDEX");return (m*60+sec)*75+f;
++}
++inline fs::path latin1_path(const std::string& s){std::string u;for(unsigned char c:s){if(c<128)u+=char(c);else{u+=char(0xc0|(c>>6));u+=char(0x80|(c&63));}}return utf8_path(u);}
++inline std::vector<fs::path> cue_paths(const fs::path& cue,const Bytes& bytes,const Descriptor& d){
++    std::vector<std::string> seq,names;std::vector<uint32_t> idx;std::istringstream in(std::string(bytes.begin(),bytes.end()));std::string line;
++    while(std::getline(in,line)){line=trim(line);if(line.empty()||line=="REM"||line=="TITLE"||line=="PERFORMER"||line.rfind("REM ",0)==0||line.rfind("TITLE ",0)==0||line.rfind("PERFORMER ",0)==0)continue;
++        if(line.rfind("FILE ",0)==0&&line.size()>12&&line.substr(line.size()-7)==" BINARY"){
++            auto name=line.substr(5,line.size()-12);if(name.size()>2&&name.front()=='"'&&name.back()=='"')name=name.substr(1,name.size()-2);else require(name.find(' ')==std::string::npos,"VIEW_CUE_FILE");
++            require(safe_part(name)&&name.size()>4&&upper(name.substr(name.size()-4))==".BIN","VIEW_CUE_FILE");for(const auto& n:names)require(upper(n)!=upper(name),"VIEW_CUE_DUPLICATE");names.push_back(name);seq.push_back("FILE");
++        }else if(line=="TRACK 01 MODE1/2352"||line=="TRACK 02 AUDIO")seq.push_back(line);
++        else if(line.rfind("INDEX 00 ",0)==0||line.rfind("INDEX 01 ",0)==0){seq.push_back(line.substr(0,8));idx.push_back(msf(line.substr(9)));}
++        else require(false,"VIEW_CUE_LAYOUT");
++    }
++    std::vector<std::string> want{"FILE","TRACK 01 MODE1/2352","INDEX 01"};if(d.files.size()==2)want.push_back("FILE");want.insert(want.end(),{"TRACK 02 AUDIO","INDEX 00","INDEX 01"});
++    require(seq==want&&idx.size()==3&&idx[0]==0&&idx[1]==(d.files.size()==1?d.old_end-F:0)&&idx[2]==idx[1]+d.old_audio-d.old_end&&names.size()==d.files.size(),"VIEW_CUE_GEOMETRY");
++    std::vector<fs::path> paths;for(auto& n:names)paths.push_back(cue.parent_path()/latin1_path(n));return paths;
++}
++inline uint32_t endian(const uint8_t* b,unsigned n,bool big){uint32_t v=0;for(unsigned i=0;i<n;i++)v|=uint32_t(b[i])<<(8*(big?n-1-i:i));return v;}
++inline uint32_t dual(const uint8_t* b,unsigned n=4){auto v=endian(b,n,false);require(v==endian(b+n,n,true),"VIEW_ENDIAN");return v;}
++inline void put_dual(uint8_t* b,uint32_t v){for(unsigned i=0;i<4;i++){b[i]=uint8_t(v>>(8*i));b[7-i]=b[i];}}
++inline void nonoverlap(std::vector<Range> r){std::sort(r.begin(),r.end());uint32_t end=0;for(auto [a,b]:r){require(end<=a&&a<b,"VIEW_OVERLAP");end=b;}}
++inline void mode1(uint32_t fad,uint8_t* raw,const uint8_t* user){
++    std::memset(raw,0,RAW);std::memset(raw+1,255,10);auto bcd=[](uint32_t v){return uint8_t((v/10)<<4|v%10);};raw[12]=bcd(fad/4500);raw[13]=bcd(fad/75%60);raw[14]=bcd(fad%75);raw[15]=1;
++    if(user)std::memcpy(raw+16,user,S);sf3_finish_mode1(raw);
++}
++class EffectiveView {
++    Descriptor d;Bytes descriptor,donor,meta;
++    std::vector<VerifiedFile> source;
++    bool source_sector(uint32_t fad,uint8_t* raw){if(fad<F||fad>=d.old_lead)return false;size_t i=source.size()==2&&fad>=d.old_end?1:0;return source[i].read_sector(fad-(i?d.old_end:F),raw);}
++    Bytes user(uint32_t fad,uint32_t size){Bytes b(size);std::array<uint8_t,RAW> raw{};for(uint32_t i=0;i<size;i+=S){require(source_sector(fad+i/S,raw.data()),"VIEW_SOURCE_DRIFT");std::memcpy(b.data()+i,raw.data()+16,std::min(S,size-i));}return b;}
++    std::string file_sha(uint32_t fad,uint32_t size){SHA256 h;std::array<uint8_t,RAW> raw{};for(uint32_t i=0;i<size;i+=S){require(source_sector(fad+i/S,raw.data()),"VIEW_SOURCE_DRIFT");h.update(raw.data()+16,std::min(S,size-i));}return h.hex();}
++    void validate_records(){
++        auto pvd=user(166,S),term=user(167,S);require(std::memcmp(pvd.data(),"\x01" "CD001\x01",7)==0&&std::memcmp(term.data(),"\xff" "CD001\x01",7)==0&&dual(pvd.data()+80)==d.old_end-F&&dual(pvd.data()+128,2)==S,"VIEW_PVD");
++        const uint8_t* pr=pvd.data()+156;require(pr[0]==34&&pr[1]==0&&pr[25]==2&&pr[26]==0&&pr[27]==0&&dual(pr+28,2)==1&&pr[32]==1&&pr[33]==0&&dual(pr+2)==d.root-F&&dual(pr+10)==d.root_n*S&&dual(pvd.data()+132)==10,"VIEW_ROOT");
++        std::vector<Range> reserved{{F,F+18},{d.root,d.root+d.root_n}};
++        for(unsigned off:{140u,144u,148u,152u}){bool big=off>=148;uint32_t lba=endian(pvd.data()+off,4,big);if(!lba&&(off==144||off==152))continue;require(lba>=18&&lba<d.old_end-F,"VIEW_PATH_TABLE");auto t=user(lba+F,S);require(t[0]==1&&t[1]==0&&endian(t.data()+2,4,big)==d.root-F&&endian(t.data()+6,2,big)==1&&zero(t.data()+8,S-8),"VIEW_PATH_TABLE");reserved.emplace_back(lba+F,lba+F+1);}
++        nonoverlap(reserved);uint32_t reserved_end=0;for(auto r:reserved)reserved_end=std::max(reserved_end,r.second);
++        auto root=user(d.root,d.root_n*S),changed_root=root,changed_pvd=pvd;put_dual(changed_pvd.data()+80,d.end-F);
++        std::vector<Range> originals,occupied,donors,zeros;std::vector<const Record*> donor_order;std::set<std::string> names;uint64_t old_total=0,new_total=0;unsigned audio_records=0,fid=0;
++        for(uint32_t off=0;off<root.size();){uint32_t boundary=(off/S+1)*S,n=root[off];if(!n){require(zero(root.data()+off,boundary-off),"VIEW_ROOT_PADDING");off=boundary;continue;}
++            const uint8_t* r=root.data()+off;require(n>=34&&off+n<=boundary&&r[32]>0&&n==33u+r[32]+(1-r[32]%2)&&r[1]==0&&r[26]==0&&r[27]==0&&dual(r+28,2)==1&&(r[32]%2||r[n-1]==0)&&r[25]==(fid<2?2:0),"VIEW_ROOT_RECORD");
++            uint32_t lba=dual(r+2),size=dual(r+10);require(lba<=MaxFad-F,"VIEW_EXTENT");
++            if(fid<2){require(r[32]==1&&r[33]==fid&&lba==d.root-F&&size==d.root_n*S,"VIEW_DOT");}
++            else{
++                require(fid-2<d.records.size()&&r[32]>2,"VIEW_RECORD_COUNT");const auto& p=d.records[fid-2];std::string name((const char*)r+33,r[32]);require(name.size()>2&&name.substr(name.size()-2)==";1"&&p.name=="/"+name.substr(0,name.size()-2)&&names.insert(p.name).second&&p.fid==fid&&p.offset==off&&p.old_fad==lba+F&&p.old_size==size,"VIEW_RECORD_BINDING");
++                if(p.kind=="audio"){
++                    require(++audio_records==1&&p.old_fad==d.old_audio&&p.fad==d.audio&&p.size==size&&size==d.tracks[2].size&&!p.has_donor&&p.before==d.tracks[2].sha256&&p.after==p.before,"VIEW_AUDIO");
++                }else{
++                    require(size>0&&size<=MaxFile&&p.size>0&&p.size<=MaxFile&&p.old_fad>=reserved_end&&uint64_t(p.old_fad)+sectors(size)<=d.old_end&&p.fad>=reserved_end&&uint64_t(p.fad)+sectors(p.size)<=d.end,"VIEW_EXTENT");
++                    uint32_t on=sectors(size),nn=sectors(p.size);old_total+=size;new_total+=p.size;require(old_total<=MaxTotal&&new_total<=MaxTotal,"VIEW_TOTAL");
++                    originals.emplace_back(p.old_fad,p.old_fad+on);occupied.emplace_back(p.fad,p.fad+nn);require(file_sha(p.old_fad,size)==p.before,"VIEW_BEFORE");
++                    if(p.kind=="keep")require(!p.has_donor&&p.fad==p.old_fad&&p.size==size&&p.after==p.before,"VIEW_KEEP");
++                    else{
++                        require(p.kind=="replace"&&p.has_donor&&p.before!=p.after&&(nn<=on?p.fad==p.old_fad:p.fad>=d.old_end)&&uint64_t(p.donor)+nn<=donor.size()/S,"VIEW_REPLACE");
++                        size_t at=size_t(p.donor)*S;require(sha256(donor.data()+at,p.size)==p.after&&zero(donor.data()+at+p.size,size_t(nn)*S-p.size),"VIEW_DONOR_PAYLOAD");
++                        donors.emplace_back(p.donor,p.donor+nn);donor_order.push_back(&p);if(nn>on)zeros.emplace_back(p.old_fad,on);else if(nn<on)zeros.emplace_back(p.old_fad+nn,on-nn);
++                    }
++                }
++                put_dual(changed_root.data()+off+2,p.fad-F);put_dual(changed_root.data()+off+10,p.size);
++            }off+=n;fid++;
++        }
++        require(fid==d.records.size()+2&&audio_records==1,"VIEW_INVENTORY");nonoverlap(originals);std::sort(zeros.begin(),zeros.end());require(zeros==d.zeros,"VIEW_ZERO");for(auto [at,n]:zeros)occupied.emplace_back(at,at+n);nonoverlap(occupied);nonoverlap(donors);
++        // Verify coverage/order of the declared donor/append offsets, not allocation.
++        std::sort(donor_order.begin(),donor_order.end(),[](auto a,auto b){return a->donor<b->donor;});uint32_t donor_at=0,tail=d.old_end;
++        for(auto p:donor_order){uint32_t n=sectors(p->size);require(p->donor==donor_at,"VIEW_DONOR_COVERAGE");donor_at+=n;if(p->fad>=d.old_end){require(p->fad==tail,"VIEW_APPEND_COVERAGE");tail+=n;}}
++        require(uint64_t(donor_at)*S==donor.size()&&tail==d.end,"VIEW_COVERAGE");
++        std::vector<Range> rows;size_t i=0;auto compare=[&](uint32_t fad,const uint8_t* a,const uint8_t* b){if(std::memcmp(a,b,S)==0)return;require(i<meta.size()/S&&std::memcmp(meta.data()+i*S,b,S)==0,"VIEW_META_BYTES");rows.emplace_back(fad,uint32_t(i++));};
++        compare(166,pvd.data(),changed_pvd.data());for(uint32_t k=0;k<d.root_n;k++)compare(d.root+k,root.data()+k*S,changed_root.data()+k*S);
++        require(rows==d.metadata&&i*S==meta.size(),"VIEW_META_COVERAGE");
++    }
++public:
++    EffectiveView(const fs::path& cue,const fs::path& desc,const fs::path& dp,const fs::path& mp,const Sf3ViewExpected& expected){
++        descriptor=read_descriptor(desc);d=parse(descriptor,expected);donor=read_bounded(dp,d.donor.size);meta=read_bounded(mp,d.meta.size);require(matches(donor,d.donor)&&matches(meta,d.meta),"VIEW_ARTIFACT_DIGEST");
++        auto cb=read_bounded(cue,d.cue.size);require(matches(cb,d.cue),"VIEW_CUE_DIGEST");auto paths=cue_paths(cue,cb,d);
++        if(paths.size()==1)source.emplace_back(paths[0],d.files[0],std::vector<Identity>{d.tracks[0],d.tracks[1],d.tracks[2]});
++        else{source.emplace_back(paths[0],d.files[0],std::vector<Identity>{d.tracks[0]});source.emplace_back(paths[1],d.files[1],std::vector<Identity>{d.tracks[1],d.tracks[2]});}
++        validate_records();
++    }
++    const std::string& id()const{return d.view_id;}
++    uint32_t leadout()const{return d.lead;}uint32_t audio()const{return d.audio;}
++    bool same_source(const EffectiveView& other)const{return d.cue.sha256==other.d.cue.sha256&&d.files.size()==other.d.files.size()&&std::equal(d.files.begin(),d.files.end(),other.d.files.begin(),[](const auto& a,const auto& b){return a.sha256==b.sha256&&a.size==b.size;});}
++    bool read(uint32_t fad,uint8_t* raw){
++        if(fad<F||fad>=d.lead)return false;
++        for(auto [at,i]:d.metadata)if(fad==at){mode1(fad,raw,meta.data()+size_t(i)*S);return true;}
++        for(const auto& p:d.records)if(p.kind=="replace"&&fad>=p.fad&&fad-p.fad<sectors(p.size)){mode1(fad,raw,donor.data()+size_t(p.donor+fad-p.fad)*S);return true;}
++        for(auto [at,n]:d.zeros)if(fad>=at&&fad-at<n){mode1(fad,raw,nullptr);return true;}
++        if(fad>=d.end)return source_sector(fad-(d.end-d.old_end),raw);
++        return fad<d.old_end&&source_sector(fad,raw);
++    }
++};
++}
+diff --git a/runtime/src/machine/sf3_mode1_sector.h b/runtime/src/machine/sf3_mode1_sector.h
+new file mode 100644
+index 0000000000000000000000000000000000000000..cb42609d29a9d9628acd79a24bc11c1b241b34ba
+--- /dev/null
++++ b/runtime/src/machine/sf3_mode1_sector.h
+@@ -0,0 +1,28 @@
++#pragma once
++// Single-sector MODE1 codeword finalization, no image writer.
++// Adapted scalar mathematics from MIT TC-Patch tools/winpatcher/SF3TCPatcher.cs
++// 0107152761bec6151cf58388ec2de81841eaf95f, Ecc.Encode; retain MIT notice.
++#include <array>
++#include <cstdint>
++#include <cstring>
++static inline void sf3_finish_mode1(uint8_t* s) {
++    struct Tables {
++        std::array<uint32_t,256> edc{};
++        std::array<uint8_t,256> f{},b{};
++        Tables(){for(unsigned i=0;i<256;++i){
++            uint32_t e=i;for(int k=0;k<8;++k)e=(e>>1)^((e&1)?0xd8018001u:0u);edc[i]=e;
++            unsigned j=((i<<1)^((i&128)?0x11du:0u))&255;f[i]=uint8_t(j);b[i^j]=uint8_t(i);
++        }}
++    };static const Tables t;
++    uint32_t e=0;for(unsigned i=0;i<2064;++i)e=(e>>8)^t.edc[(e^s[i])&255];
++    for(unsigned i=0;i<4;++i)s[2064+i]=uint8_t(e>>(8*i));
++    std::memset(s+2068,0,8);
++    auto parity=[&](unsigned major,unsigned minor,unsigned stride,unsigned dest,bool diagonal){
++        for(unsigned ma=0;ma<major;++ma){uint8_t a=0,b=0;
++            unsigned start=diagonal?(ma/2)*86+(ma&1):ma;
++            for(unsigned mi=0;mi<minor;++mi){auto v=s[12+(start+mi*stride)%(major*minor)];a=t.f[a^v];b^=v;}
++            a=t.b[t.f[a]^b];s[dest+ma]=a;s[dest+major+ma]=a^b;
++        }
++    };
++    parity(86,24,86,2076,false);parity(52,43,88,2248,true);
++}
+diff --git a/runtime/src/machine/sf3_verified_source.h b/runtime/src/machine/sf3_verified_source.h
+new file mode 100644
+index 0000000000000000000000000000000000000000..31fdfae93c7e239371b220a41339fff73b16a617
+--- /dev/null
++++ b/runtime/src/machine/sf3_verified_source.h
+@@ -0,0 +1,83 @@
++#pragma once
++// Read-only admission and consumption of the SAME file handle. 16 raw sectors
++// per digest; no whole-disc snapshot and no cache of unverified bytes.
++#include "sf3_view_digest.h"
++#include <cstdio>
++#include <filesystem>
++#include <memory>
++#include <stdexcept>
++#include <vector>
++namespace sf3_view {
++namespace fs=std::filesystem;
++struct AdmissionError : std::runtime_error { using std::runtime_error::runtime_error; };
++inline void require(bool ok,const char* code){if(!ok)throw AdmissionError(code);}
++inline fs::path utf8_path(const std::string& s){return fs::path(std::u8string(s.begin(),s.end()));}
++using Bytes=std::vector<uint8_t>;
++struct Identity {uint32_t size;std::string sha1,sha256;};
++struct Both {
++    SHA1 a;SHA256 b;
++    void update(const void* p,size_t n){a.update(p,n);b.update(p,n);}
++    bool matches(const Identity& id)const{return a.hex()==id.sha1&&b.hex()==id.sha256;}
++};
++inline bool matches(const Bytes& b,const Identity& id){Both h;h.update(b.data(),b.size());return b.size()==id.size&&h.matches(id);}
++struct Close {void operator()(FILE* f)const{if(f)std::fclose(f);}};
++using File=std::unique_ptr<FILE,Close>;
++inline File open_read(const fs::path& path){
++    require(fs::is_regular_file(fs::symlink_status(path)),"VIEW_SOURCE_PATH");
++#ifdef _WIN32
++    File f(_wfopen(path.c_str(),L"rb"));
++#else
++    File f(std::fopen(path.c_str(),"rb"));
++#endif
++    require(bool(f)&&std::setvbuf(f.get(),nullptr,_IONBF,0)==0,"VIEW_SOURCE_OPEN");return f;
++}
++inline bool seek(FILE* f,uint64_t pos){
++#ifdef _WIN32
++    return _fseeki64(f,static_cast<int64_t>(pos),SEEK_SET)==0;
++#else
++    return fseeko(f,static_cast<off_t>(pos),SEEK_SET)==0;
++#endif
++}
++inline bool size_is(FILE* f,uint32_t size){
++#ifdef _WIN32
++    return _fseeki64(f,0,SEEK_END)==0&&_ftelli64(f)==size;
++#else
++    return fseeko(f,0,SEEK_END)==0&&ftello(f)==size;
++#endif
++}
++inline Bytes read_bounded(const fs::path& path,size_t n){
++    auto f=open_read(path);Bytes b(n);require(std::fread(b.data(),1,n,f.get())==n&&std::fgetc(f.get())==EOF&&!std::ferror(f.get()),"VIEW_ARTIFACT_SIZE");return b;
++}
++inline Bytes read_descriptor(const fs::path& path){
++    auto f=open_read(path);Bytes b(2*1024*1024+1);auto n=std::fread(b.data(),1,b.size(),f.get());require(n>0&&n<b.size()&&std::feof(f.get())&&!std::ferror(f.get()),"VIEW_DESCRIPTOR_SIZE");b.resize(n);return b;
++}
++class VerifiedFile {
++    static constexpr size_t Block=16*2352;
++    File f;
++    uint32_t size=0;
++    std::vector<std::string> blocks;
++    Bytes buffer;
++public:
++    // Sections partition this exact handle's bytes. Hash whole file, track
++    // sections and blocks from a single pass over the same buffer.
++    VerifiedFile(const fs::path& path,const Identity& id,const std::vector<Identity>& sections):f(open_read(path)),size(id.size),buffer(Block){
++        require(size>0&&size%2352==0&&size<=450000u*2352,"VIEW_SOURCE_SIZE");
++        uint64_t sum=0;for(const auto& s:sections)sum+=s.size;require(sum==size&&!sections.empty(),"VIEW_SOURCE_TRACK_SIZE");
++        Both whole,track;size_t section=0,offset=0;
++        for(uint64_t pos=0;pos<size;pos+=Block){
++            size_t n=std::min<uint64_t>(Block,size-pos);require(std::fread(buffer.data(),1,n,f.get())==n,"VIEW_SOURCE_SHORT");
++            whole.update(buffer.data(),n);blocks.push_back(sha256(buffer.data(),n));
++            for(size_t i=0;i<n;){require(section<sections.size()&&sections[section].size>offset,"VIEW_SOURCE_TRACK_SIZE");size_t take=std::min(n-i,size_t(sections[section].size)-offset);track.update(buffer.data()+i,take);offset+=take;i+=take;if(offset==sections[section].size){require(track.matches(sections[section]),"VIEW_TRACK_DIGEST");section++;offset=0;track=Both{};}}
++        }
++        require(section==sections.size()&&std::fgetc(f.get())==EOF&&!std::ferror(f.get())&&whole.matches(id),"VIEW_FILE_DIGEST");
++    }
++    bool read_sector(uint32_t sector,uint8_t* out){
++        uint64_t pos=uint64_t(sector)*2352;if(pos+2352>size)return false;
++        size_t i=pos/Block,at=pos%Block,n=std::min<uint64_t>(Block,size-uint64_t(i)*Block);
++        std::clearerr(f.get());
++        // Never expose a partially read or unverified block to the caller.
++        if(!size_is(f.get(),size)||!seek(f.get(),uint64_t(i)*Block)||std::fread(buffer.data(),1,n,f.get())!=n||sha256(buffer.data(),n)!=blocks[i])return false;
++        std::memcpy(out,buffer.data()+at,2352);return true;
++    }
++};
++}
+diff --git a/runtime/src/machine/sf3_view_digest.h b/runtime/src/machine/sf3_view_digest.h
+new file mode 100644
+index 0000000000000000000000000000000000000000..a92b966dee2d68e4c03ba39c4d3587c8af3acb77
+--- /dev/null
++++ b/runtime/src/machine/sf3_view_digest.h
+@@ -0,0 +1,65 @@
++#pragma once
++// SF3 bounded streaming SHA-1/SHA-256, from FIPS 180-4. SHA-1 is a
++// compatibility identity only; admission/authentication uses SHA-256.
++#include <array>
++#include <cstdint>
++#include <cstring>
++#include <string>
++#include <algorithm>
++namespace sf3_view {
++inline uint32_t rol(uint32_t x,unsigned n){return (x<<n)|(x>>(32-n));}
++inline uint32_t ror(uint32_t x,unsigned n){return (x>>n)|(x<<(32-n));}
++template<bool Sha256> class Hash {
++    std::array<uint32_t,8> h = Sha256 ? std::array<uint32_t,8>{0x6a09e667,0xbb67ae85,0x3c6ef372,0xa54ff53a,0x510e527f,0x9b05688c,0x1f83d9ab,0x5be0cd19}
++        : std::array<uint32_t,8>{0x67452301,0xefcdab89,0x98badcfe,0x10325476,0xc3d2e1f0,0,0,0};
++    uint64_t bytes=0;
++    std::array<uint8_t,64> buf{};
++    void compress(const uint8_t* p){
++        uint32_t w[80]{};
++        for(unsigned i=0;i<16;i++)w[i]=(uint32_t(p[4*i])<<24)|(uint32_t(p[4*i+1])<<16)|(uint32_t(p[4*i+2])<<8)|p[4*i+3];
++        if constexpr(Sha256){
++            static constexpr uint32_t k[]={
++                0x428a2f98,0x71374491,0xb5c0fbcf,0xe9b5dba5,0x3956c25b,0x59f111f1,0x923f82a4,0xab1c5ed5,
++                0xd807aa98,0x12835b01,0x243185be,0x550c7dc3,0x72be5d74,0x80deb1fe,0x9bdc06a7,0xc19bf174,
++                0xe49b69c1,0xefbe4786,0x0fc19dc6,0x240ca1cc,0x2de92c6f,0x4a7484aa,0x5cb0a9dc,0x76f988da,
++                0x983e5152,0xa831c66d,0xb00327c8,0xbf597fc7,0xc6e00bf3,0xd5a79147,0x06ca6351,0x14292967,
++                0x27b70a85,0x2e1b2138,0x4d2c6dfc,0x53380d13,0x650a7354,0x766a0abb,0x81c2c92e,0x92722c85,
++                0xa2bfe8a1,0xa81a664b,0xc24b8b70,0xc76c51a3,0xd192e819,0xd6990624,0xf40e3585,0x106aa070,
++                0x19a4c116,0x1e376c08,0x2748774c,0x34b0bcb5,0x391c0cb3,0x4ed8aa4a,0x5b9cca4f,0x682e6ff3,
++                0x748f82ee,0x78a5636f,0x84c87814,0x8cc70208,0x90befffa,0xa4506ceb,0xbef9a3f7,0xc67178f2};
++            for(unsigned i=16;i<64;i++){auto a=w[i-15],b=w[i-2];w[i]=w[i-16]+(ror(a,7)^ror(a,18)^(a>>3))+w[i-7]+(ror(b,17)^ror(b,19)^(b>>10));}
++            auto [a,b,c,d,e,f,g,z]=h;
++            for(unsigned i=0;i<64;i++){
++                uint32_t t=z+(ror(e,6)^ror(e,11)^ror(e,25))+((e&f)^(~e&g))+k[i]+w[i];
++                uint32_t u=(ror(a,2)^ror(a,13)^ror(a,22))+((a&b)^(a&c)^(b&c));
++                z=g;g=f;f=e;e=d+t;d=c;c=b;b=a;a=t+u;
++            }
++            std::array<uint32_t,8> v{a,b,c,d,e,f,g,z};for(unsigned i=0;i<8;i++)h[i]+=v[i];
++        }else{
++            for(unsigned i=16;i<80;i++)w[i]=rol(w[i-3]^w[i-8]^w[i-14]^w[i-16],1);
++            uint32_t a=h[0],b=h[1],c=h[2],d=h[3],e=h[4];
++            for(unsigned i=0;i<80;i++){
++                uint32_t f,k;
++                if(i<20){f=(b&c)|(~b&d);k=0x5a827999;}else if(i<40){f=b^c^d;k=0x6ed9eba1;}else if(i<60){f=(b&c)|(b&d)|(c&d);k=0x8f1bbcdc;}else{f=b^c^d;k=0xca62c1d6;}
++                uint32_t t=rol(a,5)+f+e+k+w[i];e=d;d=c;c=rol(b,30);b=a;a=t;
++            }
++            h[0]+=a;h[1]+=b;h[2]+=c;h[3]+=d;h[4]+=e;
++        }
++    }
++public:
++    void update(const void* data,size_t n){
++        auto p=static_cast<const uint8_t*>(data);
++        while(n){size_t at=bytes%64,t=std::min(n,64-at);std::memcpy(buf.data()+at,p,t);bytes+=t;p+=t;n-=t;if(bytes%64==0)compress(buf.data());}
++    }
++    std::string hex() const {
++        Hash x=*this;uint64_t bits=bytes*8;uint8_t pad[64]={128};x.update(pad,bytes%64<56?56-bytes%64:120-bytes%64);
++        uint8_t length[8];for(unsigned i=0;i<8;i++)length[7-i]=uint8_t(bits>>(8*i));x.update(length,8);
++        std::string out;const char* digits="0123456789abcdef";
++        for(unsigned i=0;i<(Sha256?8:5);i++)for(int j=28;j>=0;j-=4)out+=digits[(x.h[i]>>j)&15];
++        return out;
++    }
++};
++using SHA256=Hash<true>;using SHA1=Hash<false>;
++inline std::string sha256(const void* data,size_t n){SHA256 h;h.update(data,n);return h.hex();}
++inline std::string sha256(const std::string& s){return sha256(s.data(),s.size());}
++}
 diff --git a/runtime/src/machine/state.cpp b/runtime/src/machine/state.cpp
 index 67ccdd3..d6afe6e 100644
 --- a/runtime/src/machine/state.cpp
@@ -4468,10 +4962,10 @@ index ebaa466..3f120ad 100644
  // ---- --video (movie.cpp) ----------------------------------------------------------------
  bool movie_on();
 diff --git a/runtime/tests/CMakeLists.txt b/runtime/tests/CMakeLists.txt
-index 39eb423..2e85fb0 100644
+index 39eb423d21d8cb1e515d1fc0b4c5f29cab376da9..7469e338e34a751c35b61d602852da9eb1f26ea0 100644
 --- a/runtime/tests/CMakeLists.txt
 +++ b/runtime/tests/CMakeLists.txt
-@@ -8,5 +8,8 @@ if(NOT CMAKE_BUILD_TYPE)
+@@ -8,5 +8,12 @@ if(NOT CMAKE_BUILD_TYPE)
    set(CMAKE_BUILD_TYPE Release)
  endif()
  include(${CMAKE_CURRENT_LIST_DIR}/../runtime.cmake)
@@ -4481,6 +4975,10 @@ index 39eb423..2e85fb0 100644
 +# runtime_bench: disc-free timings of the hot paths (invented modules, command tables, screens)
 +add_executable(runtime_bench runtime_bench.cpp)
 +target_link_libraries(runtime_bench saturn_core saturn_machine saturn_host Threads::Threads)
++
++# Frozen invented SF3-A-VIEW-3 golden; explicit external fixture argument.
++add_executable(sf3_effective_view_tests sf3_effective_view_test.cpp no_modules.cpp)
++target_link_libraries(sf3_effective_view_tests saturn_core saturn_machine saturn_host Threads::Threads)
 diff --git a/runtime/tests/bup_test.cpp b/runtime/tests/bup_test.cpp
 index 6943552..0c64057 100644
 --- a/runtime/tests/bup_test.cpp
@@ -4926,6 +5424,230 @@ index 0000000..9721cde
 +    if (g_failures) std::fprintf(stderr, "%d check(s) failed\n", g_failures);
 +    return g_failures ? 1 : 0;
 +}
+diff --git a/runtime/tests/sf3_effective_view_test.cpp b/runtime/tests/sf3_effective_view_test.cpp
+new file mode 100644
+index 0000000000000000000000000000000000000000..191731d7ee2bb0014277c35d225bd241c2463306
+--- /dev/null
++++ b/runtime/tests/sf3_effective_view_test.cpp
+@@ -0,0 +1,218 @@
++// Frozen invented P2 golden; real Runtime/CD Block, no private shim.
++#include "saturn.h"
++#include "sf3_effective_view.h"
++#include <chrono>
++#include <fstream>
++#include <iostream>
++#include <iterator>
++#ifndef _WIN32
++#include <sys/wait.h>
++#include <unistd.h>
++#endif
++using namespace sf3_view;
++using Raw=std::array<uint8_t,RAW>;
++static unsigned checks=0;
++static void check(bool ok,const char* msg){require(ok,msg);++checks;}
++static Bytes load(const fs::path& p){std::ifstream f(p,std::ios::binary);require(bool(f),"fixture missing");Bytes b((std::istreambuf_iterator<char>(f)),{});require(!f.bad(),"fixture read");return b;}
++static void save(const fs::path& p,const Bytes& b){std::ofstream f(p,std::ios::binary|std::ios::trunc);require(bool(f.write((const char*)b.data(),b.size()).flush()),"fixture write");}
++static std::string as_utf8(const fs::path& p){auto s=p.u8string();return std::string(s.begin(),s.end());}
++static Sf3ViewExpected expected(bool split){return {
++    split?"5171569662296c7ee681eda396e96ba48fed26ed2b708fd126ab72bbdfb715de":"469231bf6c7cddd0a917606dd5c9236aa19f9411c92d446b8ca376911ba5dfba",
++    "d8f1386c813c6e92567c53969f830555a91c339e4b9578877fc12f991c268d20","21ad62c7858ca2675b0a3f3c07e92a83adc232701ad7e913824f7bb60303b587",
++    split?"23bba07af73297f0d9f877c8e18a2b12ea0d12215229689cd9e95b409cfa2b31":"2d9f3cf147f524aca370c1cd1e5f5da95e00eccc8d50409533b2209282a086f9",
++    {"ef3fb919258d6da223f43b68e923e274c3b758121327fc23468a47c2da66ce91","e4b0cd7870e8f03dc74044149b01e5937025310ee4d1de2915e4512fb190a3ad","c07ed14edcf182cc1fa0d530d09b625282831ed09dc63ddecc4fe21fd33ca97e"},
++    {"68a9c7ee527baa936b47e0b25d67c7b769f8cc5c25ca88169a07ce4a11e263f1","981ac57c69c81c9076425985cdef5cdfb18fde88c280d881a22fd3e0cfb6d204","8cdca7d9b5b124e5ca5a896656ef58c53fd499c04c217241fbaae24179253be0"}};}
++static void golden_inputs(const fs::path& dir){
++    // Expected hashes from fixed original archive (#7709318912), not generated report.
++    const std::pair<const char*,const char*> inputs[]={
++        {"combined/data.bin","5f8e484bd815381331a960d9008a557e8786f225d5197b802fa09499cc60efcf"},
++        {"combined/disc.cue","62f2c07830412575942fcf7d3c5748f9f6667e76b8f2148f4c45fa5d7c293478"},
++        {"combined/donor.bin","0b0b1d02f798ec4d57b857b86504e72e670f270756dc7114aaeae06cd6584f58"},
++        {"combined/meta.bin","a62230e5baade47befa70993da21ca61cbfa0b13a300160c9f91220038c56624"},
++        {"combined/view.tsv","469231bf6c7cddd0a917606dd5c9236aa19f9411c92d446b8ca376911ba5dfba"},
++        {"oracle/data.bin","a09edab2f0e0b3dab3b32f2cc45803afbd4c7918f4bca3da808f9b159ccd9c9f"},
++        {"oracle/disc.cue","539a89cccda0794a07e79c809b86eaaf683aa66a8f142249bab77d8aba001736"},
++        {"resources.zip","93c15c450cb52650c84998edadb770f1dca5ae1f01361cc199fb5d2426768cb0"},
++        {"split/audio.bin","f4b3b9072346ccf6ced1f1797579bfe402bb8ce52d46856b09c9f2efbc882e3b"},
++        {"split/data.bin","b106b0ec03ca0734055749777fe8ee409d7dd0d0c5c9cfb163a45a8c01edea57"},
++        {"split/disc.cue","5e2a2f034c24f902eabc48b91749ded98d5157df82c5e215b202929eb7a38fce"},
++        {"split/donor.bin","0b0b1d02f798ec4d57b857b86504e72e670f270756dc7114aaeae06cd6584f58"},
++        {"split/meta.bin","a62230e5baade47befa70993da21ca61cbfa0b13a300160c9f91220038c56624"},
++        {"split/view.tsv","5171569662296c7ee681eda396e96ba48fed26ed2b708fd126ab72bbdfb715de"},
++    };for(auto [name,want]:inputs){auto b=load(dir/name);check(sha256(b.data(),b.size())==want,"fixed golden input SHA256");}
++}
++static bool mount(const fs::path& p,const Sf3ViewExpected& e,std::string& error){return cdrom_mount_effective_view(as_utf8(p/"disc.cue"),as_utf8(p/"view.tsv"),as_utf8(p/"donor.bin"),as_utf8(p/"meta.bin"),e,error);}
++static std::vector<Raw> snapshot(){std::vector<Raw> r;for(uint32_t f=F;f<cdrom_leadout();f++){Raw b{};require(cdrom_read(f,b.data()),"raw read");r.push_back(b);}return r;}
++// File-info expectations derived from the separate physical oracle root.
++static std::vector<std::pair<uint32_t,uint32_t>> oracle_records(const std::vector<Raw>& raw){
++    auto p=raw.at(16).data()+16;auto start=dual(p+158),n=dual(p+166);Bytes r;
++    for(uint32_t i=0;i<sectors(n);i++){auto& x=raw.at(start+i);r.insert(r.end(),x.begin()+16,x.begin()+2064);}
++    std::vector<std::pair<uint32_t,uint32_t>> out;for(size_t at=0;at<n;){auto len=r[at];if(!len){at=(at/S+1)*S;continue;}require(len>=34&&at+len<=r.size(),"oracle root");out.emplace_back(F+dual(r.data()+at+2),dual(r.data()+at+10));at+=len;}return out;
++}
++using Reply=std::array<uint16_t,4>;
++using Transcript=std::vector<uint32_t>;
++static Reply ask(uint16_t a,uint16_t b=0,uint16_t c=0,uint16_t d=0){
++    cd_write(0x90018,a,2);cd_write(0x9001c,b,2);cd_write(0x90020,c,2);cd_write(0x90024,d,2);
++    return {(uint16_t)cd_read(0x90018,2),(uint16_t)cd_read(0x9001c,2),(uint16_t)cd_read(0x90020,2),(uint16_t)cd_read(0x90024,2)};
++}
++static uint16_t hirq(){return uint16_t(cd_read(0x90008,2));}
++static void clear(){cd_write(0x90008,0,2);}
++static void tick(){sh2_poll(g_master);cd_tick();}
++template<class F> static bool until(F fn,int ms=2000){auto end=sat_now()+uint64_t(ms)*1000000;while(sat_now()<end){if(fn())return true;tick();}return fn();}
++static std::vector<uint16_t> words(size_t n){std::vector<uint16_t> w;for(size_t i=0;i<n;i++)w.push_back(uint16_t(cd_read(0x18000,2)));ask(0x0600);return w;}
++static void init(bool accurate){g_cfg.realtime=false;g_cfg.accurate_drive=accurate;g_cfg.save="-";g_cpu=&g_master;g_master.imask=15;cd_init();ask(0x6000);}
++static void root_dir(){clear();ask(0x7000,0,0x00ff,0xffff);require(until([]{return hirq()&0x0200;}),"root directory completion");}
++static Reply play(uint32_t fad,uint32_t n){return ask(0x1080|(fad>>16),uint16_t(fad),0x0080|(n>>16),uint16_t(n));}
++static std::vector<uint16_t> info(unsigned fid){auto r=ask(0x7300,0,0,uint16_t(fid));return words(r[1]);}
++static Bytes data(unsigned n,unsigned len){require(until([]{return hirq()&0x10;}),"play end");require(ask(0x5100)[3]==n,"buffer sector count");ask(0x6300,0,0,n);Bytes b;for(auto w:words(n*len/2)){b.push_back(uint8_t(w>>8));b.push_back(uint8_t(w));}require(ask(0x5100)[3]==0,"partition drained");return b;}
++static void begin_play(){clear();}
++static void record(Transcript& tr,const Reply& r){tr.insert(tr.end(),r.begin(),r.end());}
++static void record(Transcript& tr,const std::vector<uint16_t>& r){tr.insert(tr.end(),r.begin(),r.end());}
++static void record(Transcript& tr,const Bytes& r){tr.insert(tr.end(),r.begin(),r.end());}
++static Transcript commands(bool accurate,const std::vector<Raw>& oracle,bool base=false){
++    init(accurate);Transcript tr;unsigned lead=base?418:420,audio=base?416:418,data_end=base?266:268;
++    auto t=ask(0x0200);require(t[1]==204,"raw TOC word count");record(tr,t);auto toc=words(t[1]);record(tr,toc);
++    require(toc[0]==0x4100&&toc[1]==150&&toc[2]==0x0100&&toc[3]==audio&&toc[198]==0x4101&&toc[199]==0&&toc[200]==0x0102&&toc[201]==0&&toc[202]==0x0100&&toc[203]==lead,"raw TOC exact");
++    require(std::all_of(toc.begin()+4,toc.begin()+198,[](auto v){return v==0xffff;}),"raw no extra track");
++    auto ses=ask(0x0300);require(ses[2]==0x0100&&ses[3]==lead,"raw session");record(tr,ses);record(tr,ask(0x0301));
++    root_dir();auto scope=ask(0x7200);require(scope[1]==93&&scope[3]==2,"93 guest records");record(tr,scope);
++    auto rr=oracle_records(oracle);require(rr.size()==95,"95 records including dot entries");
++    for(unsigned fid=2;fid<95;fid++){auto w=info(fid);require(w.size()==6&&w[0]==0&&w[1]==rr[fid].first&&w[2]==0&&w[3]==rr[fid].second,"93 FID info");record(tr,w);}
++    for(unsigned fid:{2u,3u,6u,9u,12u,13u,14u}){
++        ask(0x6000);begin_play();auto reply=ask(0x7400,0,0,fid);require(reply[1]==0x4101&&reply[3]==rr[fid].first,"Read File FAD");record(tr,reply);
++        if(accurate){require(until([]{return !(ask(0x0000)[0]&0x80);},5),"accurate CDROM clear");require(until([]{return ask(0x0000)[0]&0x80;}),"accurate CDROM restore");}
++        auto n=sectors(rr[fid].second);auto b=data(n,2048);Bytes want;for(unsigned j=0;j<n;j++)want.insert(want.end(),oracle[rr[fid].first+j-150].begin()+16,oracle[rr[fid].first+j-150].begin()+2064);require(b==want,"Read File exact");record(tr,b);
++    }
++    // Real 0x60/0x10/0x63 for every exposed sector length, including EDC/ECC bytes.
++    std::array<unsigned,4> lens={2048,2336,2340,2352},offsets={16,16,12,0};
++    for(unsigned fad:{166u,170u,171u,172u,174u,180u,183u,184u,185u,186u,base?183u:266u,base?184u:267u})for(unsigned m=0;m<4;m++){
++        ask(uint16_t(0x6000|m));begin_play();record(tr,play(fad,1));auto b=data(1,lens[m]);const auto& r=oracle[fad-150];require(std::equal(b.begin(),b.end(),r.begin()+offsets[m]),"raw mode 2048/2336/2340/2352 exact");record(tr,b);require(ask(0x0000)[3]==fad+1,"raw direct end");
++    }
++    for(unsigned fad:{data_end,audio-1}){ask(0x6003);begin_play();auto r=play(fad,1);require(r[1]==0x4101,"patched pregap status data track");record(tr,r);auto b=data(1,2352);require(std::equal(b.begin(),b.end(),oracle[fad-150].begin()),"stored pregap raw bytes");record(tr,b);}
++    clear();auto au=ask(0x1000,0x0200,0,0x0200);record(tr,au);require(au[1]==0x0102&&au[3]==audio,"raw audio start");
++    auto sample=[&](int16_t want){int16_t lr[2]{};return until([&]{cd_audio_sample(lr);return lr[0]==want&&lr[1]==want;});};
++    auto word=[](const Raw& r){return int16_t(uint16_t(r[0])|uint16_t(r[1])<<8);};
++    require(sample(word(oracle[audio-150]))&&sample(word(oracle[audio+1-150])),"raw CDDA samples");require(until([]{return hirq()&0x10;}),"raw audio end");auto end=ask(0x0000);require(end[3]==lead,"raw leadout");record(tr,end);
++    clear();record(tr,play(lead,1));auto stop=sat_now()+300000000;while(sat_now()<stop)tick();require(ask(0x5100)[3]==0,"raw leadout no data");record(tr,ask(0x0000));ask(0x1100);
++    Raw out{};require(!cdrom_read(lead,out.data())&&!cdrom_read(149,out.data()),"raw boundaries");return tr;
++}
++// Each case deliberately populates the old root, then uses only the new-session
++// boundary. In particular, no Change Directory (0x70), or earlier filesystem
++// access, is allowed before the command under test.
++static bool matches_info(const std::vector<uint16_t>& w,std::pair<uint32_t,uint32_t> r){
++    return w.size()==6&&(uint32_t(w[0])<<16|w[1])==r.first&&(uint32_t(w[2])<<16|w[3])==r.second;
++}
++static void root_cache_rebind(const fs::path& p,bool split,const std::vector<Raw>& base,const std::vector<Raw>& oracle){
++    auto old_records=oracle_records(base),new_records=oracle_records(oracle);
++    require(old_records.size()==95&&new_records.size()==95&&old_records[12]==std::make_pair(183u,1000u)&&new_records[12]==std::make_pair(266u,3000u),"frozen root rebind expectations");
++    bool all=true;
++    for(bool accurate:{false,true})for(bool to_view:{true,false})for(unsigned first:{0x72u,0x73u,0x74u}){
++        auto open_session=[&](bool view){
++            std::string error;
++            require(cdrom_open(as_utf8(p/"disc.cue")),"root rebind source open");
++            if(view)require(mount(p,expected(split),error),error.c_str());
++            init(accurate);
++        };
++        const auto& before=to_view?old_records:new_records;
++        const auto& after=to_view?new_records:old_records;
++        const auto& raw=to_view?oracle:base;
++        open_session(!to_view);root_dir();
++        require(matches_info(info(12),before[12]),"old root cache actually populated");
++        open_session(to_view);
++        bool ok=true;auto want=after[12];
++        std::cout<<"ROOT_CACHE_REBIND "<<(split?"split":"combined")<<' '<<(accurate?"accurate":"normal")<<' '<<(to_view?"legacy->V3":"V3->legacy")<<" first=0x"<<std::hex<<first<<std::dec<<" expected="<<want.first<<'/'<<want.second;
++        if(first==0x74){
++            // Read File is the very first filesystem command of this session.
++            begin_play();auto reply=ask(0x7400,0,0,12);
++            unsigned fad=(uint32_t(reply[2]&0xff)<<16)|reply[3];
++            require(until([]{return hirq()&0x10;}),"root rebind Read File completion");
++            unsigned n=ask(0x5100)[3];require(n>=1&&n<=2,"root rebind actual sector count bounded");
++            auto got=data(n,2048);Bytes expected_bytes;
++            for(unsigned j=0;j<sectors(want.second);j++){
++                const auto& sector=raw.at(want.first+j-F);
++                expected_bytes.insert(expected_bytes.end(),sector.begin()+16,sector.begin()+2064);
++            }
++            ok=reply[1]==0x4101&&fad==want.first&&n==sectors(want.second)&&got==expected_bytes;
++            std::cout<<" actual_fad="<<fad<<" sectors="<<n<<" expected_sectors="<<sectors(want.second)<<" bytes="<<got.size()<<" payload="<<(got==expected_bytes?"EXACT":"MISMATCH");
++        }else{
++            if(first==0x72){auto scope=ask(0x7200);ok=scope[1]==93&&scope[2]==0x0100&&scope[3]==2;std::cout<<" scope="<<scope[1]<<'/'<<scope[3];}
++            auto w=info(12);ok=matches_info(w,want)&&ok;
++            if(w.size()==6)std::cout<<" actual="<<(uint32_t(w[0])<<16|w[1])<<'/'<<(uint32_t(w[2])<<16|w[3]);
++        }
++        // Also bind a shrink record and shifted CDDA record to the new root.
++        ok=matches_info(info(13),after[13])&&matches_info(info(94),after[94])&&ok;
++        std::cout<<' '<<(ok?"PASS":"FAIL")<<std::endl;
++        all=all&&ok;++checks;
++    }
++    require(all,"ROOT_CACHE_REBIND first-access regression");
++}
++static void denied(const fs::path& p,const Sf3ViewExpected& e,const std::vector<Raw>& before,const std::string& id,const char* reason){std::string error;check(!mount(p,e,error)&&!error.empty(),reason);check(cdrom_effective_view_id()==id&&snapshot()==before,"denial preserves ID/geometry/bytes");}
++struct Temp{fs::path path;Temp(){path=fs::temp_directory_path()/("sf3-view-"+std::to_string(std::chrono::steady_clock::now().time_since_epoch().count()));require(fs::create_directory(path),"temp directory");}~Temp(){std::error_code ec;fs::remove_all(path,ec);}};
++static Bytes changed(const Bytes& original,const std::string& from,const std::string& to){std::string s(original.begin(),original.end());size_t at=s.find(from);require(at!=std::string::npos,"negative edit");s.replace(at,from.size(),to);return Bytes(s.begin(),s.end());}
++// Reseal only intentionally invalid synthetic rows, to exercise guards beyond the outer digest.
++static Sf3ViewExpected reseal(Bytes& bytes,Sf3ViewExpected e){
++    std::istringstream in(std::string(bytes.begin(),bytes.end()));std::vector<std::string> rows;std::string line;
++    while(std::getline(in,line))rows.push_back(line);require(rows.size()>2,"negative rows");
++    std::string g=std::string("SF3-GEOMETRY-1\n")+Schema+'\n'+Semantics+'\n';
++    for(const auto& r:rows){if(r.rfind("geometry ",0)==0||r.rfind("zero ",0)==0||r.rfind("meta ",0)==0)g+=r+'\n';else if(r.rfind("record ",0)==0)g+=r.substr(0,r.size()-130)+'\n';}
++    e.geometry_id=sha256(g);rows[rows.size()-2]="geometry_id "+e.geometry_id;std::string body;for(size_t i=0;i+1<rows.size();i++)body+=rows[i]+'\n';e.view_id=sha256("SF3-VIEW-1\n"+body);body+="view_id "+e.view_id+'\n';e.descriptor_sha256=sha256(body);bytes.assign(body.begin(),body.end());return e;
++}
++static void late_row(const fs::path& p,const Sf3ViewExpected& e,const std::vector<Raw>& old,const std::string& id){
++    auto orig=load(p/"view.tsv"),b=changed(orig,"record /AUDIO.DA 94 4480 audio","record /AUDIO.DA 94 4481 audio");auto ex=reseal(b,e);
++    save(p/"view.tsv",b);std::string error;check(!mount(p,ex,error)&&error=="VIEW_RECORD_BINDING","last record failure");check(cdrom_effective_view_id()==id&&snapshot()==old,"last record atomic preservation");save(p/"view.tsv",orig);
++}
++#ifndef _WIN32
++// Capture the specific fatal diagnostic; an unrelated child error is not PASS.
++template<class Mutation>static void fatal_drift(const fs::path& out,Mutation mutate,uint32_t fad){
++    int pipefd[2];require(pipe(pipefd)==0,"pipe");pid_t child=fork();require(child>=0,"fork");
++    if(child==0){close(pipefd[0]);if(dup2(pipefd[1],STDERR_FILENO)<0)std::_Exit(98);close(pipefd[1]);try{
++        g_cpu=&g_master;g_cfg.out=as_utf8(out);g_cfg.save="-";mutate();Raw raw{};cdrom_read(fad,raw.data());std::_Exit(97);
++    }catch(...){std::_Exit(98);}}
++    close(pipefd[1]);std::string text;char b[512];ssize_t n;while((n=::read(pipefd[0],b,sizeof b))>0)text.append(b,size_t(n));close(pipefd[0]);int status=0;
++    check(n==0&&waitpid(child,&status,0)==child&&WIFEXITED(status)&&WEXITSTATUS(status)==1&&text.find("FATAL] effective view source verification failed")!=std::string::npos,"active drift explicit fatal RC1");
++}
++#endif
++static void negative_rows(const fs::path& p,const Sf3ViewExpected& e,const std::vector<Raw>& old,const std::string& id){
++    auto orig=load(p/"view.tsv");late_row(p,e,old,id);for(auto [from,to]:std::vector<std::pair<std::string,std::string>>{
++        {"record /KEEP.BIN 3 110 keep","record /KEEP.BIN 2 110 keep"},
++        {"record /KEEP.BIN 3 110 keep","record /KEEP.BIN 3 111 keep"},
++        {"record /X5ASPI_1.BIN 12 508 replace 183 1000 266 3000 1","record /X5ASPI_1.BIN 12 508 replace 183 1000 174 3000 1"},
++        {"record /X5ASPI_1.BIN 12 508 replace 183 1000 266 3000 1","record /X5ASPI_1.BIN 12 508 replace 183 1000 266 3000 88"},
++        {"zero 185 1","zero 183 1"},{"meta 172 3","meta 172 2"},{"geometry 266 268","geometry 266 2147483648"}}){
++        auto b=changed(orig,from,to);auto ex=reseal(b,e);save(p/"view.tsv",b);denied(p,ex,old,id,"resealed invalid row");}
++    auto stale=changed(orig,"zero 185 1","zero 183 1");auto stale_e=reseal(stale,e);save(p/"view.tsv",stale);denied(p,e,old,id,"resealed mismatch to frozen expected digest");(void)stale_e;
++    auto noncanon=changed(orig,"geometry 266 ","geometry  266 ");auto ex=e;ex.descriptor_sha256=sha256(noncanon.data(),noncanon.size());save(p/"view.tsv",noncanon);denied(p,ex,old,id,"noncanonical whitespace");save(p/"view.tsv",orig);
++}
++static void lifecycle(const fs::path& fixture,bool split,const std::vector<Raw>& oracle){
++    Temp tmp;auto p=tmp.path/fs::path(u8"invented-測試");fs::copy(fixture,p,fs::copy_options::recursive);auto e=expected(split);std::string error;
++    check(cdrom_open(as_utf8(p/"disc.cue")),"ordinary open");auto base=snapshot();check(base.size()==268,"ordinary leadout");
++    auto bad=e;bad.descriptor_sha256[0]=bad.descriptor_sha256[0]=='0'?'1':'0';denied(p,bad,base,"","wrong trusted expected descriptor");denied(p,expected(!split),base,"","cross layout witness");
++    auto donor=load(p/"donor.bin");auto altered=donor;altered.back()^=1;save(p/"donor.bin",altered);denied(p,e,base,"","wrong donor");save(p/"donor.bin",donor);
++    auto meta=load(p/"meta.bin");altered=meta;altered.pop_back();save(p/"meta.bin",altered);denied(p,e,base,"","truncated meta");save(p/"meta.bin",meta);
++    auto bin=load(p/"data.bin");altered=bin;altered[0]^=1;save(p/"data.bin",altered);check(!mount(p,e,error)&&cdrom_effective_view_id().empty(),"wrong source digest");save(p/"data.bin",bin);check(snapshot()==base,"base restored by test");
++    check(mount(p,e,error),error.c_str());check(snapshot()==oracle&&cdrom_effective_view_id()==e.view_id,"first active snapshot");negative_rows(p,e,oracle,e.view_id);
++    fs::rename(p/"meta.bin",p/"meta.saved");denied(p,e,oracle,e.view_id,"same base late missing meta");fs::rename(p/"meta.saved",p/"meta.bin");
++    // Consumed buffers remain the admitted snapshots, not later path contents.
++    auto desc=load(p/"view.tsv");save(p/"view.tsv",Bytes{0});save(p/"donor.bin",Bytes{0});save(p/"meta.bin",Bytes{0});check(snapshot()==oracle,"artifact replacement cannot alter active bytes");save(p/"view.tsv",desc);save(p/"donor.bin",donor);save(p/"meta.bin",meta);
++#ifndef _WIN32
++    fs::rename(p/"data.bin",p/"data.saved");altered=bin;altered[0]^=1;save(p/"data.bin",altered);denied(p,e,oracle,e.view_id,"replacement source rejected");fs::remove(p/"data.bin");fs::rename(p/"data.saved",p/"data.bin");
++    // Existing CD Block assumes some in-range reads succeed; force the actual
++    // runtime fatal path on drift in a child, never return unverified bytes.
++    fatal_drift(tmp.path,[&]{auto b=bin;b[0]^=1;save(p/"data.bin",b);},F);save(p/"data.bin",bin);check(snapshot()==oracle,"verified bytes after synthetic restore");
++    fatal_drift(tmp.path,[&]{fs::resize_file(p/"data.bin",RAW);},165);save(p/"data.bin",bin);
++    fatal_drift(tmp.path,[&]{auto b=bin;b.push_back(0);save(p/"data.bin",b);},F);save(p/"data.bin",bin);
++
++#endif
++    check(!cdrom_borrow(as_utf8(p/"disc.cue"),"KEEP.BIN","",error),"legacy borrow cannot mix");
++    init(false);denied(p,e,oracle,e.view_id,"mount after cd_init denied");
++    check(cdrom_open(as_utf8(p/"disc.cue"))&&cdrom_effective_view_id().empty()&&snapshot()==base,"reopen clears active view");late_row(p,e,base,"");
++    fs::rename(p/"meta.bin",p/"meta.saved");denied(p,e,base,"","fresh late missing meta no active");fs::rename(p/"meta.saved",p/"meta.bin");
++    check(mount(p,e,error)&&snapshot()==oracle,"fresh remount");check(!cdrom_open(as_utf8(p/"missing.cue"))&&cdrom_effective_view_id().empty()&&cdrom_leadout()==0,"failed reopen clears active view");
++}
++int main(int argc,char** argv){try{
++    require(argc==2,"usage: sf3_effective_view_tests <fixed invented fixture directory>");auto dir=utf8_path(argv[1]);golden_inputs(dir);
++    check(sha256("abc")=="ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad","SHA256 known vector");SHA1 h;h.update("a",1);h.update("bc",2);check(h.hex()=="a9993e364706816aba3e25717850c26c9cd0d89d","SHA1 known vector");
++    check(cdrom_open(as_utf8(dir/"oracle/disc.cue")),"physical oracle open");auto oracle=snapshot();check(oracle.size()==270,"270 physical raw sectors");auto normal=commands(false,oracle);auto accurate=commands(true,oracle);
++    for(bool split:{false,true}){auto p=dir/(split?"split":"combined");auto e=expected(split);std::string error;check(cdrom_open(as_utf8(p/"disc.cue")),"legacy source open");auto base=snapshot();root_cache_rebind(p,split,base,oracle);check(cdrom_open(as_utf8(p/"disc.cue")),"legacy open after rebind cases");auto legacy=commands(false,base,true);check(cdrom_open(as_utf8(p/"disc.cue")),"reopen before activation");check(mount(p,e,error),error.c_str());check(snapshot()==oracle,"270/270 raw sectors exact");check(commands(false,oracle)==normal,"normal command transcript exact");check(commands(true,oracle)==accurate,"accurate command transcript exact");check(cdrom_open(as_utf8(p/"disc.cue"))&&snapshot()==base,"legacy raw restored");check(commands(false,base,true)==legacy,"legacy command transcript exact");lifecycle(p,split,oracle);std::cout<<(split?"split":"combined")<<" 270/270 full raw; 93/93 FIDs; normal/accurate transcript exact; lifecycle PASS\n";}
++    golden_inputs(dir);std::cout<<"SF3-A-VIEW-3 "<<checks<<" checks, 0 failed\n";return 0;
++}catch(const std::exception& e){std::cerr<<"SF3 effective view test failure: "<<e.what()<<"\n";return 1;}}
 diff --git a/src/saturnrecomp/recomp/__main__.py b/src/saturnrecomp/recomp/__main__.py
 index de3d7ec..d2a01c4 100644
 --- a/src/saturnrecomp/recomp/__main__.py
