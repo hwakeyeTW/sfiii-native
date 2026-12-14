@@ -38,11 +38,15 @@ jobs:
           python -B tools/check-source-package.py --tracked --out "$RUNNER_TEMP/source-check.json"
           python -B -c "from PIL import Image; import PIL; assert PIL.__version__ == '12.3.0'"
           python -X utf8 -B -m unittest discover -s tools/tests -p 'test_*.py'
+      - name: Generate frozen invented effective-view fixture
+        shell: bash
+        run: |
+          PYTHONPATH="$GITHUB_WORKSPACE/.local/saturn-recomp/src" python -X utf8 -B tools/tests/test_localization_effective_view.py --fixture "$RUNNER_TEMP/sf3-effective-view"
       - name: Build required runtime regressions
         shell: bash
         run: |
           cmake -S tools/tests -B "$RUNNER_TEMP/sfiii-checks" -G Ninja -DCMAKE_BUILD_TYPE=Release -DCMAKE_C_COMPILER=clang -DCMAKE_CXX_COMPILER=clang++ "-DSATURN_RUNTIME=$GITHUB_WORKSPACE/.local/saturn-recomp/runtime"
-          cmake --build "$RUNNER_TEMP/sfiii-checks" --parallel 2 --target dsp_regression core_regression bup_regression machine_regression background_regression audio_buffer presentation_pacing game_speed vertex_precision vertex_producer png_regression capture_writer hd_assets hd_pack_index runtime_tests runtime_bench overlay_state_regression
+          cmake --build "$RUNNER_TEMP/sfiii-checks" --parallel 2 --target dsp_regression core_regression bup_regression machine_regression background_regression audio_buffer presentation_pacing game_speed vertex_precision vertex_producer png_regression capture_writer hd_assets hd_pack_index runtime_tests runtime_bench overlay_state_regression sf3_effective_view_tests
       - name: Run required runtime regressions
         shell: bash
         run: |
@@ -56,6 +60,7 @@ jobs:
           "$RUNNER_TEMP/sfiii-checks/capture_writer" "$RUNNER_TEMP/sfiii-captures"
           "$RUNNER_TEMP/sfiii-checks/presentation_pacing"
           "$RUNNER_TEMP/sfiii-checks/upstream/runtime_tests"
+          "$RUNNER_TEMP/sfiii-checks/upstream/sf3_effective_view_tests" "$RUNNER_TEMP/sf3-effective-view"
           "$RUNNER_TEMP/sfiii-checks/overlay_state_regression"
           "$RUNNER_TEMP/sfiii-checks/upstream/runtime_bench" --quick
       # Real disc inventories, generated game code and gameplay fixtures stay local.
