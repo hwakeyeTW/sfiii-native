@@ -76,6 +76,7 @@ Base SHA / Branch / Head SHA / PR:
 ## 6. 驗收與 Definition of Done
 
 - 依 Issue AC 完成範圍、Diff 檢查、聚焦測試、必要 CI／編譯及文件／Issue 更新，誠實回報未執行與失敗。低風險文件由 Planner 檢視；Patch Engine、映射、生成器、Runtime、存檔、安全等高風險修改獨立 Reviewer。
+- 重大治理變更（[GOV-P01／Issue #13](https://github.com/hwakeyeTW/sfiii-native/issues/13)）：首次建立治理，或實質改變角色權責、授權、合併／發布／清理界線、資料安全／第三方授權或必要驗收門檻，原則上於合併前由未參與該規範制定或實作的獨立 REVIEWER 核對固定候選，交 Planner 採認；Owner 合併及發布授權不變。依實質影響而非副檔名判斷；一般低風險文句、連結、格式、操作說明及不改規則的流程微調仍由 Planner 直接審查。例外須依既有 Owner 有界授權及明示採認，Planner 不得自行略過已核准的必要審查。不新增所有 PR 的 GitHub 強制審批要求，不追溯否定已合併的 PR #11。
 - 保留上游 synthetic 與 Linux native host；main Ruleset 須為 Active、要求 PR、禁止刪除與 non-fast-forward，使用實際必要 CI check 名稱 `synthetic`、`host` 並要求分支符合最新基準。不得直接推送 main 或繞過保護；不能以不存在的 check 作門檻。完整 portable 封裝於候選或相關變更時執行。必要檢查無結果不得宣告 PASS；需要替代證據時由 Planner 說明並取得 Owner 核准，不擅自解除保護。
 - 人工 QA 集中於版本候選，共用功能深入驗收擇一平台，其他正式支援平台補必要原生 Prepare/Play 與代表性操作。成功回報平台、版本、結果、例外與未驗證範圍，失敗才補必要 Log／截圖。CI 合成結果不能代替實機遊戲驗證，不宣稱未測路線通關。
 - main 合併與 Release/Tag 需 Owner 授權及必要驗證。沒有可用工具、環境或證據即如實標示，不假造執行、寫入成功或測試結果。

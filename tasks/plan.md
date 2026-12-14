@@ -1,6 +1,6 @@
 # 首版開發計畫 — Scenario 1 Traditional Chinese
 
-> R1；[Issue #2](https://github.com/hwakeyeTW/sfiii-native/issues/2) 為治理採認與計畫入口。GitHub Issues 是唯一工作清單；本文件為版本範圍與依賴索引，不複製任務狀態。
+> R1；[Issue #2](https://github.com/hwakeyeTW/sfiii-native/issues/2) 正式納入治理，[Issue #12](https://github.com/hwakeyeTW/sfiii-native/issues/12) 為合併後獨立治理審查，[Issue #13](https://github.com/hwakeyeTW/sfiii-native/issues/13) 為後續有界維護。GitHub Issues 是唯一工作清單；本文件為版本範圍與依賴索引，不複製任務狀態。
 
 ## 目標
 
@@ -23,7 +23,9 @@ Steam Deck 優先建議 Desktop Mode 的原生 Linux Launcher、自含工具鏈�
 - 共用引擎優先：以第一部既有 USA／英譯與第二、三部 Profile 交叉比對，尤其第三部日版/英譯的映射處理；重用 audit/generate/Runtime 通用路徑。第一部目標版本須具備實際映射證據。參考其他章節不代表必須完成它們的 Native 或繁中驗收。
 - 設定優先：Launcher／遊戲設定控制、可選資源載入優先，必要時才使用 Prepare 階段有界修改或資源替換。C1 完整本機有效映像為備選。語言與遊戲行為分開配置；設定的預設值、是否即時生效、是否需要重啟或重新 Prepare 由研究確定。
 - 官方 TC-Patch 預設輸出是對照，不要求最終程式全量套用原 Patch。優先繁中、必要語言資源、原版預設修正的設定能力及最小開關機制。額外數值功能（成長、經驗、金錢、好感度等）依成本另排，不承諾全部首版交付。
+- 已核准首版策略（[#3](https://github.com/hwakeyeTW/sfiii-native/issues/3)／[#4](https://github.com/hwakeyeTW/sfiii-native/issues/4) 最新 R2 契約）：必要 X5（文本／字型）與 X032 取名表成組、STTL1 章節標題；原版日文 title／Now Loading 優先原樣保留，仍須實證。Hagane MP 修正預設 ON，優先安全可逆設定；未證 Runtime hook 不採，必要時有界 Prepare，OFF 僅由原版重建且有效映像、映射／Profile、Cache／Native state 均驗證後才開放。五項選配 `max_growth`、`exp_x2`、`gold_x2`、`friend_x2`、`friend_nodrop` 首版延後、OFF，未支援的 true 不得靜默略過。不承諾未驗 JP-only Play、其他配置或已 Patch 映像可逆。設定／可選資源優先，只有無法證明 probe/generate/Runtime 使用同一有效資料時才採 C1 外部本機完整有效映像備案，不預先重寫通用 Overlay／writer。這是產品策略，並非實作或驗證結果；具體範圍依 [#7](https://github.com/hwakeyeTW/sfiii-native/issues/7) 派工。
 - 原版唯讀，資源合法取得且固定版本；只有實際驗證的配置可以使用。涉及程式碼/光碟配置者維持有效資料、Native 生成與執行、Cache、Native state 身分一致；失敗不覆蓋既有有效 build 或存檔。資源再散布授權未確認，生成資料留本機。
+- 資源由使用者依法自作者正式來源取得、於本機選取固定 archive；自有整合仍須有相應權利依據。未確認授權不得重用、移植、vendor、鏡像或散布 TC Patcher、翻譯／字表、字型或遊戲素材；公開下載不等於授權。無明確封面再散布許可時 [#9](https://github.com/hwakeyeTW/sfiii-native/issues/9) 採 placeholder，保留合法素材可選路徑。
 - 不將完整日版原生支援、第二／三部繁中化、Premium Disc、通用 Overlay、其他平台新功能或全劇情通關驗證設為首版硬性前置。
 
 
@@ -41,6 +43,8 @@ Steam Deck 優先建議 Desktop Mode 的原生 Linux Launcher、自含工具鏈�
 |---|---|---|
 | SF3-000 初始化 | [PR #1](https://github.com/hwakeyeTW/sfiii-native/pull/1) | — |
 | SF3-001 治理 | [#2](https://github.com/hwakeyeTW/sfiii-native/issues/2) | PR #1 |
+| SF3-001A 合併後獨立治理審查 | [#12](https://github.com/hwakeyeTW/sfiii-native/issues/12) | #2 |
+| SF3-001B 治理維護（非核心工程阻塞） | [#13](https://github.com/hwakeyeTW/sfiii-native/issues/13) | #2、#12 |
 | SF3-002A 映像／SH-2 研究 | [#3](https://github.com/hwakeyeTW/sfiii-native/issues/3) | #2 |
 | SF3-002B 資源／設定契約研究 | [#4](https://github.com/hwakeyeTW/sfiii-native/issues/4) | #2 |
 | SF3-002C CI／封裝與版號契約研究 | [#5](https://github.com/hwakeyeTW/sfiii-native/issues/5) | #2 |
@@ -50,11 +54,13 @@ Steam Deck 優先建議 Desktop Mode 的原生 Linux Launcher、自含工具鏈�
 | SF3-005 Windows/Linux 候選／最小實機 QA | [#9](https://github.com/hwakeyeTW/sfiii-native/issues/9) | #5、#8 |
 | SF3-006 發布準備 | [#10](https://github.com/hwakeyeTW/sfiii-native/issues/10) | #9 |
 
-待 #2 治理 PR 驗收並經 Owner 授權合併後，#3/#4/#5 可平行研究。研究採認與固定共用契約後，#6/#7 可平行實作；共用檔案由 Planner 序列化，#8 統一整合。
+#2 正式治理生效後，#3/#4/#5 可平行研究；#6/#7 正式派工前的 #12 獨立治理審查 checkpoint 已由 [Planner 採認](https://github.com/hwakeyeTW/sfiii-native/issues/12#issuecomment-7693824239)。#13 非阻塞維護可與 #3/#4 平行，不新增核心工程前置門檻；原研究及整合依賴不變。研究採認與固定共用契約後，#6/#7 可平行實作；共用檔案由 Planner 序列化，#8 統一整合。
+
+依 [#3 共用本機取證方案 A／R2](https://github.com/hwakeyeTW/sfiii-native/issues/3) 與 [#4 R2](https://github.com/hwakeyeTW/sfiii-native/issues/4)，A 唯一 collector 寫入者，B 協作操作 metadata／負例與資源契約；Owner 使用合法原版、同源官方預設 TC 成品及固定 release ZIP 一次唯讀本機取證，兩者採認同一脫敏 JSON／SHA256，不另要求重複操作或第二套工具。缺實際映射、配置或權利證據時仍限制相應能力。詳細驗收及工程派工以各 Issue 最新有效契約為準。
 
 ## 檢查點
 
-1. 研究定稿：來源指紋、第一部映射證據、Patch 操作分類與設定生效契約、CI/封裝與版號契約；依研究調整 Issue 範圍後派工。
+1. 研究定稿：來源指紋、第一部映射證據、Patch 操作分類與設定生效契約、CI/封裝與版號契約；依研究調整 Issue 範圍後派工。核心工程前治理 checkpoint 見 #12 正式採認；非阻塞 #13 不另設門檻。
 2. 整合可用：Native 已知繁中映像啟動、設定優先的資源整合、Windows/Linux 原版輸入 Prepare、必要正負測試與 Reviewer 結果。
 3. 版本候選：既有必要 CI、雙平台候選封裝與版號一致性、Owner 最小實機 QA、授權與來源檢查；發布以 Owner 授權為準。
 
@@ -70,6 +76,6 @@ Steam Deck 優先建議 Desktop Mode 的原生 Linux Launcher、自含工具鏈�
 | 存檔與 Native state 跨配置 | #4/#7/#8 定義身分及拒絕不相容狀態，#9 最小驗證。 |
 | 雙平台 CI／封裝 | #5 核驗工具鏈、字型與 GUI/Tk、SDL/Vulkan、動態庫及 Steam Deck 風險；#9 原生候選封裝、CI 與實機驗收。 |
 | 版號與上游同步 | #5 單一版本來源與精確白名單，#9 雙平台 manifest/檔名一致，#10 唯一 Tag/來源核對。 |
-| 初始化與治理納入 | PR #1 已於 2026-12-14 經 Owner 授權合併，正常 PR `synthetic` / `host` SUCCESS，Ruleset Active；初始化合併基準 `cac559df62c45c429d8556675bad8489c086acac`。#2 治理納入與後續派工以 [最新 Issue 紀錄](https://github.com/hwakeyeTW/sfiii-native/issues/2) 為準。 |
+| 初始化與治理納入 | PR #1 已於 2026-12-14 經 Owner 授權合併，正常 PR `synthetic` / `host` SUCCESS，Ruleset Active；初始化合併基準 `cac559df62c45c429d8556675bad8489c086acac`。#2 治理已正式納入（[結案紀錄](https://github.com/hwakeyeTW/sfiii-native/issues/2#issuecomment-7693450292)），後續獨立審查及維護依 #12/#13 正式紀錄。 |
 
 尚待研究定稿：資源取得與授權、第一部映射、最終設定清單、具體整合路徑及版本 metadata 最小實作。命名方案 A 已採納，實際首版以上游採認基準為準。所有任務以各 Issue 最新有效紀錄為準。

@@ -2,6 +2,8 @@
 
 Only reusable source, scripts, synthetic tests, pinned dependency identifiers and public-facing documentation belong in Git. The root ignore rules intentionally allowlist these files. Local research/history, external fixtures, captures, logs, game-derived output and builds are excluded. Source-level diagnostic support is part of the runtime; recorded diagnostics are not part of the repository.
 
+These technical procedures preserve the upstream validation capabilities; the actual task scope, required local fixtures, acceptance matrix and work branches follow [AGENTS.md](../AGENTS.md) and the latest applicable Issue, and any unavailable required fixture must be reported rather than treated as a pass or used to waive a required acceptance criterion.
+
 Before pushing, run `python tools/check-source-package.py --tracked` and inspect `git diff --cached --stat`. This checks the selected publication files for binary data, game/build outputs, machine-specific paths and common credential patterns. It is an additional guard, not proof that arbitrary future files are appropriate to publish. Never force-add game files around the ignore rules.
 
 Disc preparation first checks the exact content ID. Profiles can also include a `data_track_sha256` fingerprint of the boot header and every filesystem file. This allows a single reviewed profile to cover copies that differ in CD audio. A fallback must match exactly one profile. For a region, translation, or add-on that changes the boot header or filesystem data, use the launcher's `unregistered-disc.json` report to review the new revision. Prepared builds and artwork matching retain the full disc identity.
