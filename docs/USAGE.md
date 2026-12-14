@@ -1,5 +1,7 @@
 # Playing
 
+> **Fork status:** This document describes inherited upstream functionality and upstream release downloads. Traditional Chinese support and fork-specific releases have not yet been validated or published. See the [fork README](../README.md#fork-status) for current status.
+
 In the desktop package, click **Play** after preparation. Source builds can launch with **Launch Native SFIII.cmd** from the external work directory. Use **Controller Setup.cmd** to bind a generic or Saturn USB pad; **Controller Test.cmd** checks its controls. SDL mappings cover PS5, Xbox and other controllers. The Saturn USB pad has been physically tested locally; PS5/Xbox support has not received equivalent physical-device validation.
 
 Keyboard defaults: arrows for movement, Enter for Start, Z/X/C for A/B/C, A/S/D for X/Y/Z, Q/W for L/R. Escape opens the menu. F11 or Alt+Enter toggles fullscreen.

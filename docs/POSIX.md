@@ -1,5 +1,7 @@
 # Linux and Apple Silicon macOS
 
+> **Fork status:** This document describes inherited upstream functionality and upstream release downloads. Traditional Chinese support and fork-specific releases have not yet been validated or published. See the [fork README](../README.md#fork-status) for current status.
+
 v0.9.1 supplies **Linux x86-64** and **Apple Silicon ARM64** packages alongside Windows. Intel Mac is excluded. Download the appropriate archive from [v0.9.1](https://github.com/mattkuhnQAAI/sfiii-native/releases/tag/v0.9.1).
 
 ## Player setup
