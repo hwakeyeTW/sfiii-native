@@ -1,12 +1,12 @@
-# SFIII Native — Agent Development Governance R1
+# SFIII Native — Agent Development Governance R4
 
-> 治理 R1。首次正式納入由 [SF3-001 / Issue #2](https://github.com/hwakeyeTW/sfiii-native/issues/2) 管理；本文件不授予實作、合併或發布權限。
+> 治理 R1。首次正式納入由 [SF3-001 / Issue #2](https://github.com/hwakeyeTW/sfiii-native/issues/2) 管理；本文件不授予實作、合併或發布權限。 [R4（Issue #27）](https://github.com/hwakeyeTW/sfiii-native/issues/27) 僅在固定候選獨立審查、必要 CI 通過、合併並讀回 main 後生效。R1～R3 未被具名取代的契約不變。
 
 ## 1. 專案與正式來源
 
 - Repository：`hwakeyeTW/sfiii-native`（ID `1495873519`）。上游：`mattkuhnQAAI/sfiii-native`；繁中來源：`Chienlin1014/ShiningForce3-TC-Patch`。
 - 輕量敏捷、產品優先、增量交付。優先沿用既有架構、工具、相容性及測試；避免過度設計、重複研究、繁瑣人工 QA。
-- ChatGPT Projects Web 與 Dot 可作開發入口；Dot 原生執行能力及任務准入須依實際驗證，必要時依授權使用 Codex Agent／本機。遊戲相關私有資料的開發環境依 §8，不因選用執行入口而自動取得資料、寫入或實際驗收授權。
+- R4 專案 Planner／Orchestrator 及開發任務僅使用 Dot 原生雲端與原生子 Agent，不啟動 ChatGPT Work、Codex Cloud／Local，不連線至 Owner 本機；既有正常 GitHub Actions 不含遊戲資料且照常運作，不視為 Agent 執行環境。所有可設定的 Agent 指定 GPT-6.3 Astra／High，平台接受指定後不另做模型生效驗證；無法設定則暫停受影響工作，不自行降級或以額度換取較低品質及驗證覆蓋。
 - 以 main 的 `AGENTS.md` 為治理、`tasks/plan.md` 為版本計畫與任務索引、`docs/DEVELOPMENT.md` 為開發指引。各 GitHub Issue 的最新有效決策及實際 PR／Branch 狀態為任務權威來源。Owner 最新明確授權如改變規格，由 Planner 記錄；衝突只停止受影響工作，不擅自覆寫。
 - 全域提示詞只保存穩定核心。版本、細部角色、工具及流程規則存於 Repo；不另建立重複角色提示詞或待辦表。
 
@@ -23,13 +23,13 @@
 
 | 角色 | 權責 |
 |---|---|
-| Owner | 決定產品目標與重大架構／授權／發布；授予有界合併權限。 |
-| PROJECT_PLANNER | 規劃、Issue 維護、派工、分割依賴與檔案責任、採認及整合；低風險變更可直接審查。 |
+| Owner | 決定產品目標、重大架構／驗收／權限變更與正式 Tag／Release；授予第 5 節的常設有界開發合併及短期分支清理權。 |
+| PROJECT_PLANNER | 規劃、Issue 維護、派工、分割依賴與檔案責任、採認及整合；可初檢低風險變更，但不取代固定候選獨立複審。 |
 | IMPLEMENTER（A/B/C…） | 在指定任務、分支、範圍內研究／實作／測試與交付 PR，不擅自合併或發布。 |
 | REVIEWER | 獨立檢查重要變更及固定 Head，回報 PASS/HOLD/BLOCKED 與必要修正，不代替實作者。 |
 | QA（按需） | 提供最少本機驗證、協助分析失敗與結果，避免重複驗證。 |
 
-角色由明確指示指定，不因新對話自動切換。沒有明確任務時先唯讀確認。Planner 僅在 Owner 授權、必要驗收與 CI 成立時合併。Agent 回寫授權須標明實際來源與範圍，不冒充 Owner 原生核准。
+角色由明確任務指定；沒有明確任務時先唯讀確認。Orchestrator 負責 Planner 的單一 Issue body 維護、派工、依賴與序列化整合，可依工作依賴動態配置原生角色。給予最小任務上下文；同一候選的 Reviewer 不參與其設計、實作或工程測試，實作者不得自審。角色指示不證明工具或資料已技術隔離。每個工作包完成後通知 Owner，重大阻塞立即單獨通知；重要決策、工程與審查結果、合併及結案均寫回正式 Issue 並讀回。回寫授權明示來源及範圍，不冒稱 Owner 原生 GitHub 核准。
 
 ## 4. Issue 驅動、生命週期及跨對話交接
 
@@ -84,18 +84,18 @@ LATEST_EFFECTIVE_RECORD / LATEST_CHECKED_COMMENT:
 - 採輕量 GitHub Flow。main 為唯一長期正式整合分支，包含已採認功能，但不代表已通過完整產品 QA 或已發布；正式版本以 Owner 授權且不可覆蓋的 Tag／Release 為準（第 7 節）。不另建長期 develop/dev、章節或 Agent 分支。獨立檔案及已約定介面的工作可平行，唯讀研究可平行；無原始碼變更的研究只需 Issue 記錄，不建 Branch／PR。共用 Prepare、Launcher、Profile registry、發布白名單等先分配責任、固定契約，重疊修改序列化。
 - 每個實作任務獨立短期 Branch／PR；命名小寫、簡短且可追溯 Issue／TASK_ID，不按人名或工作槽命名：`feature/sf3-<task>-<slug>`（功能）、`fix/sf3-<task>-<slug>`（修正，含 hotfix）、`chore/sf3-<task>-<slug>`（治理／建置等）、`sync/upstream-<version-or-short-sha>`（上游同步）。既有 `chore/sf3-000-fork-initialization`、`chore/sf3-001-governance-r1` 保留不更名。拆分同一工作包由 Planner 先記錄子範圍及各 Branch／PR；同一 Branch／PR 只能有一位寫入者，交接先確認前一寫入者停止或釋放。
 - 工作分支自派工時實際採認的 main SHA 建立，Issue 記錄 Base／Head、Branch、PR、工作槽及依賴。未合併前置原則不作基準；確需 stacked PR 時由 Planner 先協調基準、合併順序與重驗。提交可增量；已公開分支以正常合併最新 main 更新，不 force-push、rebase 或其他歷史改寫。寫入及合併前核對 repo、base、head、相依與差異；main 前進只補受影響的聚焦驗證，仍須滿足 Ruleset 的正常 PR synthetic／host，不以舊 Head／base 的 PASS 代替新候選。
-- Planner 序列化整合，預設 Merge commit 以保留分支來源與已驗收候選 ancestry；固定 Head、最新 Base、Diff／必要審查／CI 及 Owner 有界授權成立才合併，合併後核對 main Tree 與預期整合內容。Squash／Rebase 非預設，確需採用時須事前採認並驗收最終來源。保留 main Ruleset（第 6 節），不把每個短期工作分支設為須 PR 才能寫入；禁止直接寫 main、force-push、重寫歷史或擅自刪除分支／Tag。
-- 清理：短期工作分支須已合併、驗收、Issue 結案及交接完成，Planner 才可依 Owner 明確授權刪除。刪除前核對 merged 狀態、Branch HEAD 與採認內容一致，無未合併成果、依賴或其他寫入者，且非歷史／維護分支；回寫並讀回清理結果。未合併或取消分支不自動刪除，維持 `delete_branch_on_merge=false`。若日後 Owner 授予常設清理權，僅限已合併且結案的短期分支；目前無此授權，無明確授權即保留（含初始化及治理工作分支）。
+- Planner 依 Owner 的 R4 常設授權序列化執行開發合併（含符合正式契約的 R4 治理 PR），無須逐次確認。以 Merge commit 保留來源：固定 Head 獨立審查 PASS、必要 AC、最新 Base、實際適用的正常 PR CI（含 `synthetic`、`host`）、Ruleset、授權與資料安全檢查全數成立才合併，並讀回 main commit／Tree 與預期整合內容。禁止直接寫 main、繞過保護、force-push、以失效 PASS 合併或擅自重寫歷史。Squash／Rebase 不在此常設授權內。
+- 常設清理僅限本專案已合併、驗收、Issue 結案且確認交還的短期工作分支；Planner 須核對現有 Branch Head 與已採認之合併身分一致，且無相依、未合併內容或其他寫入者，才可逐一清理並讀回。保留 `delete_branch_on_merge=false`；不刪未合併、歷史／維護分支或 Tag，不批次清理。平台無法安全執行時保留分支並回報。
 - `codex/*`、`cursor/*` 是唯讀上游歷史參照，保留原 ref／commit，不作本專案工作分支或定期改寫。可另行建議歷史分支 Ruleset 限制更新／刪除及 force-push、不加 CI／PR 要求；技術防護須另行採認，不據此修改設定。上游同步自最新 main 建立獨立 `sync/upstream-*` Branch／PR，記錄精確上游 release／commit，保留 upstream ancestry、繁中差異、依賴鎖定、產品 metadata、既有驗證、相容性、授權及資料防護，處理衝突後只整合已採認範圍。不以 Sync fork 直接覆蓋 main 或盲目採用上游版本；局部 cherry-pick 記錄來源，不提高上游基準版號（第 7 節）。
 - 發行維護：平常直接採認固定 main commit、CI、雙平台封裝及最小 QA，經 Owner 授權後 Tag／Release，不預建 `release/*`。若需同時進行下一版開發並凍結候選，由 Planner／Owner 明確採認後自固定 main SHA 建立 `release/v<upstream>-tc.<N>`，僅限發行修正，採同等保護、CI、驗證及授權；修正須回整 main，發行與必要回整完成後依授權清理。不要求維護所有歷史版本；若需舊版 hotfix，另定自已發行 Tag 的維護基準、版號、相容性與回整 main，不擅自發行或移動 Tag。
 
 ## 6. 驗收與 Definition of Done
 
-- 依 Issue AC 完成範圍、Diff 檢查、聚焦測試、必要 CI／編譯及文件／Issue 更新，誠實回報未執行與失敗。低風險文件由 Planner 檢視；Patch Engine、映射、生成器、Runtime、存檔、安全等高風險修改獨立 Reviewer。
-- 重大治理變更（[GOV-P01／Issue #13](https://github.com/hwakeyeTW/sfiii-native/issues/13)）：首次建立治理，或實質改變角色權責、授權、合併／發布／清理界線、資料安全／第三方授權或必要驗收門檻，原則上於合併前由未參與該規範制定或實作的獨立 REVIEWER 核對固定候選，交 Planner 採認；Owner 合併及發布授權不變。依實質影響而非副檔名判斷；一般低風險文句、連結、格式、操作說明及不改規則的流程微調仍由 Planner 直接審查。例外須依既有 Owner 有界授權及明示採認，Planner 不得自行略過已核准的必要審查。不新增所有 PR 的 GitHub 強制審批要求，不追溯否定已合併的 PR #11。
+- 依 Issue AC 完成範圍、Diff 檢查、聚焦測試、必要 CI／編譯及文件／Issue 更新，誠實回報未執行與失敗。所有開發合併皆依 §5 取得固定 Head 的獨立 REVIEWER PASS；低風險文件的 Planner 初檢不代替獨立複審。
+- 重大治理變更（[GOV-P01／Issue #13](https://github.com/hwakeyeTW/sfiii-native/issues/13)）：首次建立治理，或實質改變角色權責、授權、合併／發布／清理界線、資料安全／第三方授權或必要驗收門檻，原則上於合併前由未參與該規範制定或實作的獨立 REVIEWER 核對固定候選，交 Planner 採認；合併與發布授權分別依 §5／§7，不以審查取代授權。依實質影響而非副檔名判斷；一般低風險文句、連結、格式、操作說明及不改規則的流程微調可縮小審查範圍，不免除 §5 固定候選獨立 PASS。例外須依既有 Owner 有界授權及明示採認，Planner 不得自行略過已核准的必要審查。不新增所有 PR 的 GitHub 強制審批要求，不追溯否定已合併的 PR #11。
 - 保留上游 synthetic 與 Linux native host；main Ruleset 須為 Active、要求 PR、禁止刪除與 non-fast-forward，使用實際必要 CI check 名稱 `synthetic`、`host` 並要求分支符合最新基準。不得直接推送 main 或繞過保護；不能以不存在的 check 作門檻。完整 portable 封裝於候選或相關變更時執行。必要檢查無結果不得宣告 PASS；需要替代證據時由 Planner 說明並取得 Owner 核准，不擅自解除保護。
 - 人工 QA 集中於版本候選，共用功能深入驗收擇一平台，其他正式支援平台補必要原生 Prepare/Play 與代表性操作。成功回報平台、版本、結果、例外與未驗證範圍，失敗才補必要 Log／截圖。CI 合成結果不能代替實機遊戲驗證，不宣稱未測路線通關。
-- main 合併與 Release/Tag 需 Owner 授權及必要驗證。沒有可用工具、環境或證據即如實標示，不假造執行、寫入成功或測試結果。
+- 開發合併依第 5 節常設授權及必要驗證；正式 Tag／Release 仍逐次取得 Owner 明確核准。缺少能力、環境、授權或必要可讀證據時，只暫停受影響的工作與依賴，不繞過平台限制、不改派同一受限操作，也不假造測試、寫入或成果。
 
 ## 7. 版本及發布
 
@@ -110,7 +110,7 @@ LATEST_EFFECTIVE_RECORD / LATEST_CHECKED_COMMENT:
 
 ### 私有開發資料環境（[SF3-001E／Issue #25](https://github.com/hwakeyeTW/sfiii-native/issues/25)）
 
-- Owner 可選擇自己的本機或明確指定的 Dot 私有雲端容器，存放及處理其合法提供且有權於該環境使用的 ISO／BIN／CUE、Patch 資源、擷取資料、生成遊戲碼、私有測試結果及相關開發產物。此為維護者開發資料位置的選擇，不授予第三方再散布、下載來源取得、公開上傳或轉移至其他雲端環境的權利；平台與來源授權條件仍須符合。
+- 在 R4 自主執行範圍內，Owner 於明確指定且已驗證的 Dot 私有雲端環境提供其合法持有並有權在該處使用的 ISO／BIN／CUE、Patch 或其他必要資料。舊本機資料與備份可保留，但不構成連線、遷移或下載授權；不得使用未確認授權的第三方映像。此條不授予再散布、公開上傳或轉移至其他環境的權利。
 - 首次准入前確認實際容器身分、私有存取範圍、容量、可讀性、持久性與清理方式；不把角色指示或工具可見性當作技術隔離保證。Owner 指定資料與環境後，由 Planner 按任務授權具名必要角色最小存取；未確認必要隔離或授權則停止受影響的私有資料工作。本機保留原件或可復原的獨立備份；原版唯讀，固定大小／SHA256 及必要 Disc Profile／CUE 相依身分，衍生物使用隔離可寫範圍，不覆蓋原件或有效候選。
 - 私有資料與衍生物必須置於 Git 工作樹與發布／CI 收集範圍之外，不得提交、附掛、同步到公開 Repo、Issue、PR、CI artifact、Release 或未核准服務；只回報必要脫敏 metadata、雜湊與不含遊戲內容的證據。依任務授權保留必要私有 checkpoint；完成或停止時確認 Worker 已交還、保留及清理狀態，未確認則記錄限制，不宣稱永久保存或已刪除，不擅刪 Owner 原件及必要證據。
-- 此變更不自動移轉既有本機任務、單次授權或候選，不放寬實盤／Native 啟動、獨立審查、正式平台 QA、CI 或合併／發布門檻。需要跨環境接續時，按原 Issue 明確核准範圍、固定同 bytes 及必要工具鏈、驗證可比性、確認前一寫入者交還；無法取得必要原件或滿足平台條件則如實 HOLD／BLOCKED。Dot 能完成的開發及已授權驗證可於私有容器進行；Windows／Steam Deck 等實機驗收仍依原契約，不以雲端合成或建置結果替代。
+- 實盤驗證的常設授權僅向前適用：各正式 Issue 的有效測試契約須具名記錄准入、固定候選、合法映像身分、環境、必要前置、次數與停止條件；全數成立後才可自主執行並回報。不移轉或重置已耗用的單次授權、候選、回執或驗收門檻；#24 D2 Native NOT_AUTHORIZED 及 AC2／D1 耗用紀錄保持。移交先確認舊 Writer 停止／交還、固定同 bytes 與工具鏈可比性；缺證則 HOLD／BLOCKED。Windows／Steam Deck 真實驗收仍依原契約，Dot 無能力時保持 HOLD，不以雲端合成、Linux CI 或建置替代。
