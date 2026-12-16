@@ -16,6 +16,8 @@ Use **Test disc compatibility** in the Windows launcher, or run the Windows pack
 
 Follow [AGENTS.md](../AGENTS.md) and the active Issue. R4 uses only Dot-native cloud execution and native agents configured for GPT-6.3 Astra / High, without additional model attestation once selection is accepted. Do not start Codex or connect to the Owner's machine. Game-free GitHub Actions, independent fixed-head review, required checks, and protected merge semantics are unchanged. For authorized private work, verify private persistent storage, access isolation, exact media identity, and read-only originals before admission; keep private inputs, private evidence and derived artifacts outside Git and all CI or publication paths. Temporary scratch is not persistent storage; an existing backup is not authorization for the Dot to connect to a local machine. End-user installation and historical local results are unchanged. Real-media checks are eligible only under a current approved test contract with its own prerequisites, bounds and stop decision; do not reuse spent grants. Where a required environment, real device, or evidence is unavailable, report HOLD without converting a synthetic result into acceptance. Official tags and releases still require Owner approval.
 
+The private `hwakeyeTW/SF3-Recomp-Artifacts` repository supports authorized agent handoffs of approved references and sanitized, game-free evidence. It is not a disc image store. Its listing grants no access, download, or transfer rights and does not establish retention, persistence, or isolation. See [AGENTS.md](../AGENTS.md) §8.
+
 ## Synthetic tests
 
 After dependency setup, from PowerShell:
