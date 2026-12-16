@@ -24,8 +24,8 @@ Steam Deck 優先建議 Desktop Mode 的原生 Linux Launcher、自含工具鏈�
 - 設定優先：Launcher／遊戲設定控制、可選資源載入優先，必要時才使用 Prepare 階段有界修改或資源替換。C1 完整本機有效映像為備選。語言與遊戲行為分開配置；設定的預設值、是否即時生效、是否需要重啟或重新 Prepare 由研究確定。
 - 官方 TC-Patch 預設輸出是對照，不要求最終程式全量套用原 Patch。優先繁中、必要語言資源、原版預設修正的設定能力及最小開關機制。額外數值功能（成長、經驗、金錢、好感度等）依成本另排，不承諾全部首版交付。
 - 已核准首版策略（[#3](https://github.com/hwakeyeTW/sfiii-native/issues/3)／[#4](https://github.com/hwakeyeTW/sfiii-native/issues/4) 最新 R2 契約）：必要 X5（文本／字型）與 X032 取名表成組、STTL1 章節標題；原版日文 title／Now Loading 優先原樣保留，仍須實證。Hagane MP 修正預設 ON，優先安全可逆設定；未證 Runtime hook 不採，必要時有界 Prepare，OFF 僅由原版重建且有效映像、映射／Profile、Cache／Native state 均驗證後才開放。五項選配 `max_growth`、`exp_x2`、`gold_x2`、`friend_x2`、`friend_nodrop` 首版延後、OFF，未支援的 true 不得靜默略過。不承諾未驗 JP-only Play、其他配置或已 Patch 映像可逆。設定／可選資源優先，只有無法證明 probe/generate/Runtime 使用同一有效資料時才採 C1 外部本機完整有效映像備案，不預先重寫通用 Overlay／writer。這是產品策略，並非實作或驗證結果；具體範圍依 [#7](https://github.com/hwakeyeTW/sfiii-native/issues/7) 派工。
-- 原版唯讀，資源合法取得且固定版本；只有實際驗證的配置可以使用。涉及程式碼/光碟配置者維持有效資料、Native 生成與執行、Cache、Native state 身分一致；失敗不覆蓋既有有效 build 或存檔。資源再散布授權未確認，生成資料留本機。
-- 資源由使用者依法自作者正式來源取得、於本機選取固定 archive；自有整合仍須有相應權利依據。未確認授權不得重用、移植、vendor、鏡像或散布 TC Patcher、翻譯／字表、字型或遊戲素材；公開下載不等於授權。無明確封面再散布許可時 [#9](https://github.com/hwakeyeTW/sfiii-native/issues/9) 採 placeholder，保留合法素材可選路徑。
+- 原版唯讀，資源合法取得且固定版本；只有實際驗證的配置可以使用。涉及程式碼/光碟配置者維持有效資料、Native 生成與執行、Cache、Native state 身分一致；失敗不覆蓋既有有效 build 或存檔。資源再散布授權未確認，生成資料僅留於 AGENTS.md §8 核准私有工作環境（使用者本機或 Owner 指定 Dot 私有容器），不進公開儲存庫、CI 或發布產物。
+- 資源由使用者依法自作者正式來源取得、選取固定 archive；玩家操作仍在其本機，維護者可依 AGENTS.md §8 於核准私有工作環境使用；自有整合仍須有相應權利依據。未確認授權不得重用、移植、vendor、鏡像或散布 TC Patcher、翻譯／字表、字型或遊戲素材；公開下載不等於授權。無明確封面再散布許可時 [#9](https://github.com/hwakeyeTW/sfiii-native/issues/9) 採 placeholder，保留合法素材可選路徑。
 - 不將完整日版原生支援、第二／三部繁中化、Premium Disc、通用 Overlay、其他平台新功能或全劇情通關驗證設為首版硬性前置。
 
 

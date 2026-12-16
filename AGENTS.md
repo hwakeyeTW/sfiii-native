@@ -6,7 +6,7 @@
 
 - Repository：`hwakeyeTW/sfiii-native`（ID `1495873519`）。上游：`mattkuhnQAAI/sfiii-native`；繁中來源：`Chienlin1014/ShiningForce3-TC-Patch`。
 - 輕量敏捷、產品優先、增量交付。優先沿用既有架構、工具、相容性及測試；避免過度設計、重複研究、繁瑣人工 QA。
-- ChatGPT Projects Web 為主；平台原生工具鏈、大型二進位分析、SH-2 動態診斷或封裝等需要時轉 Codex Agent／本機。
+- ChatGPT Projects Web 與 Dot 可作開發入口；Dot 原生執行能力及任務准入須依實際驗證，必要時依授權使用 Codex Agent／本機。遊戲相關私有資料的開發環境依 §8，不因選用執行入口而自動取得資料、寫入或實際驗收授權。
 - 以 main 的 `AGENTS.md` 為治理、`tasks/plan.md` 為版本計畫與任務索引、`docs/DEVELOPMENT.md` 為開發指引。各 GitHub Issue 的最新有效決策及實際 PR／Branch 狀態為任務權威來源。Owner 最新明確授權如改變規格，由 Planner 記錄；衝突只停止受影響工作，不擅自覆寫。
 - 全域提示詞只保存穩定核心。版本、細部角色、工具及流程規則存於 Repo；不另建立重複角色提示詞或待辦表。
 
@@ -106,4 +106,11 @@ LATEST_EFFECTIVE_RECORD / LATEST_CHECKED_COMMENT:
 
 - Public repo／Issue／CI 不得提交遊戲映像、提取資源、生成遊戲碼、存檔、含遊戲 bytes 的 patch/dump、憑證、私密路徑或未取得再散布權的資源。只分享必要雜湊、檔名、大小、脫敏統計及不含遊戲內容的證據。
 - 遵守 `.gitignore` 與 `tools/check-source-package.py` 精確白名單；合法新檔作最小同步調整與聚焦測試，不廣泛放行資料／生成物／二進位。
-- 保留 MIT、第三方聲明與原作者 Credits；TC-Patch 程式及資源重用／再散布須確認授權，不預設已獲許可。原版、有效映像與遊戲生成碼留在使用者本機。
+- 保留 MIT、第三方聲明與原作者 Credits；TC-Patch 程式及資源重用／再散布須確認授權，不預設已獲許可。原版、有效映像與遊戲生成碼僅留在 §8 所定義的核准私有工作環境。
+
+### 私有開發資料環境（[SF3-001E／Issue #25](https://github.com/hwakeyeTW/sfiii-native/issues/25)）
+
+- Owner 可選擇自己的本機或明確指定的 Dot 私有雲端容器，存放及處理其合法提供且有權於該環境使用的 ISO／BIN／CUE、Patch 資源、擷取資料、生成遊戲碼、私有測試結果及相關開發產物。此為維護者開發資料位置的選擇，不授予第三方再散布、下載來源取得、公開上傳或轉移至其他雲端環境的權利；平台與來源授權條件仍須符合。
+- 首次准入前確認實際容器身分、私有存取範圍、容量、可讀性、持久性與清理方式；不把角色指示或工具可見性當作技術隔離保證。Owner 指定資料與環境後，由 Planner 按任務授權具名必要角色最小存取；未確認必要隔離或授權則停止受影響的私有資料工作。本機保留原件或可復原的獨立備份；原版唯讀，固定大小／SHA256 及必要 Disc Profile／CUE 相依身分，衍生物使用隔離可寫範圍，不覆蓋原件或有效候選。
+- 私有資料與衍生物必須置於 Git 工作樹與發布／CI 收集範圍之外，不得提交、附掛、同步到公開 Repo、Issue、PR、CI artifact、Release 或未核准服務；只回報必要脫敏 metadata、雜湊與不含遊戲內容的證據。依任務授權保留必要私有 checkpoint；完成或停止時確認 Worker 已交還、保留及清理狀態，未確認則記錄限制，不宣稱永久保存或已刪除，不擅刪 Owner 原件及必要證據。
+- 此變更不自動移轉既有本機任務、單次授權或候選，不放寬實盤／Native 啟動、獨立審查、正式平台 QA、CI 或合併／發布門檻。需要跨環境接續時，按原 Issue 明確核准範圍、固定同 bytes 及必要工具鏈、驗證可比性、確認前一寫入者交還；無法取得必要原件或滿足平台條件則如實 HOLD／BLOCKED。Dot 能完成的開發及已授權驗證可於私有容器進行；Windows／Steam Deck 等實機驗收仍依原契約，不以雲端合成或建置結果替代。
