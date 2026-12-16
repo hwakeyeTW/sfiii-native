@@ -6,9 +6,15 @@
 
 This is an independent development fork of [mattkuhnQAAI/sfiii-native](https://github.com/mattkuhnQAAI/sfiii-native), initially based on upstream v0.9.5 source at commit `336035e90d5497e3557191283503eb8d8cc069a7`. Its goal is to integrate Traditional Chinese localization for Scenarios 1–3 using [ShiningForce3-TC-Patch](https://github.com/Chienlin1014/ShiningForce3-TC-Patch), while preserving existing upstream compatibility and features.
 
-Traditional Chinese support is planned, not implemented or validated. This fork has not published a release. Translation assets, game images and generated game executables are not included; any future integration must respect third-party permissions and keep game-derived files local. The release history, screenshots, downloads and validation evidence below refer to the upstream project, not this fork's own release or test results.
+The planned first release targets Traditional Chinese for Scenario 1, which has not yet completed validation. This fork has not published a release. Translation assets, game images and generated game executables are not included; any future integration must respect third-party permissions and keep game-derived files local. The release history, screenshots, downloads and validation evidence below refer to the upstream project, not this fork's own release or test results.
 
-## Upstream release improvements — v0.9.5
+## Upstream release improvements — v0.9.6
+
+- **Widescreen battles.** At 16:10 and 16:9, nearby terrain can fill gaps at the edges during spell and attack targeting or cancellation. Where the game omits geometry, repeated textures or gaps can still appear.
+- **Cleaner terrain.** Reduces dark seams and dotted edges on animated floors while retaining sharp sprites and HUD elements. Rebuilding the shared floor and wall material catalog requires verified material from all three scenarios.
+- **Optional CRT filter.** **Graphics → CRT filter** offers **Off** (default), **Soft**, **Strong** and **PVM**, independently of render resolution and display scaling.
+
+## Previous improvements — v0.9.5
 
 - **16:10 is the first widescreen option.** It shows more scenery than 4:3 while exposing less terrain draw-in at the sides. The Graphics menu still offers 16:9, and existing aspect-ratio preferences carry over.
 - **Floor and wall filtering.** Enable it in the Graphics menu at 2× or higher to smooth supported map textures across Scenarios 1–3. Character sprites and the HUD retain their original sharp sampling. Preparation includes the material fingerprints, so the filter works with original graphics without an optional artwork pack.
@@ -48,13 +54,13 @@ See the [v0.9.2 release notes](https://github.com/mattkuhnQAAI/sfiii-native/rele
 
 ## Upstream downloads (reference)
 
-The upstream baseline release is [**v0.9.5**](https://github.com/mattkuhnQAAI/sfiii-native/releases/tag/v0.9.5). Extract the complete application archive. **Prepare game** uses the bundled tools.
+The downloads below are from [upstream **v0.9.6**](https://github.com/mattkuhnQAAI/sfiii-native/releases/tag/v0.9.6), not a Traditional Chinese release. Extract the complete application archive. **Prepare game** uses the bundled tools.
 
 | Platform | Download | Validation scope |
 | --- | --- | --- |
-| Windows 10/11 x64 | [Windows application ZIP](https://github.com/mattkuhnQAAI/sfiii-native/releases/download/v0.9.5/SFIII-Native-0.9.5-win64.zip) | The local route suite covers selected Scenario 3 movement and checkpoint fixtures. |
-| Linux x86-64 | [Linux archive](https://github.com/mattkuhnQAAI/sfiii-native/releases/download/v0.9.5/SFIII-Native-0.9.5-linux-x86_64.tar.gz) | Portable builds use synthetic validation. |
-| Apple Silicon macOS 13+ | [Apple Silicon app archive](https://github.com/mattkuhnQAAI/sfiii-native/releases/download/v0.9.5/SFIII-Native-0.9.5-darwin-aarch64.tar.gz) | Portable builds use synthetic validation. The app is ad-hoc signed. |
+| Windows 10/11 x64 | [Windows application ZIP](https://github.com/mattkuhnQAAI/sfiii-native/releases/download/v0.9.6/SFIII-Native-0.9.6-win64.zip) | Upstream checked captured scenes in all three scenarios; route coverage was limited to one Scenario 3 battle. |
+| Linux x86-64 | [Linux archive](https://github.com/mattkuhnQAAI/sfiii-native/releases/download/v0.9.6/SFIII-Native-0.9.6-linux-x86_64.tar.gz) | Portable builds use synthetic validation. |
+| Apple Silicon macOS 13+ | [Apple Silicon app archive](https://github.com/mattkuhnQAAI/sfiii-native/releases/download/v0.9.6/SFIII-Native-0.9.6-darwin-aarch64.tar.gz) | Portable builds use synthetic validation. The app is ad-hoc signed. |
 | Optional Windows graphics builder | [Separate builder ZIP](https://github.com/mattkuhnQAAI/sfiii-native/releases/download/builder-v0.9.3/SFIII-Offline-Graphics-Builder-0.9.3-Windows-x64.zip) | Builds experimental artwork locally from your own discs. In-game artwork checks are strongest in Scenario 2; AI widescreen remains unsupported. |
 
 Checksums and platform validation summaries accompany the release. Builds contain **no disc images, BIOS, extracted assets, generated game programs, artwork packs or saves**. No BIOS is required by this runtime. Complete campaigns and hardware-faithful rendering/audio have not been fully validated.
@@ -88,7 +94,7 @@ The launcher separates original USA Scenario 1, translated Scenario 1, translate
 3. Click **Prepare game**, wait for automatic local preparation, then **Play**. Keep the application folder: it contains tools used by preparation and save import.
 4. For 16:9, leave **AI graphics Off**. Start with 5× and SSAA Off, then increase quality if performance permits.
 
-To update to v0.9.5, select the same disc and game-data folder and click **Prepare game**. Ordinary saves stay in the selected game-data folder. **Native quick states and replay checkpoints are build/disc-specific.** Keep the previous application and prepared build if you still use those states. Use an ordinary in-game save to continue in the new build.
+Before updating to upstream v0.9.6, make an ordinary in-game save and keep the previous application and prepared build. Extract the new application into a separate folder, select the same disc and game-data folder, and click **Prepare game** again. **Native quick states and replay checkpoints are build/disc-specific.** Use the previous build if you still need them.
 
 Controllers include SDL mappings for PlayStation, Xbox and generic devices, plus a binding/test utility for Saturn USB and other pads. The Saturn USB pad has physical local validation; that does not certify every controller model. **F5/F9** save/load native states, **F6** cycles game speed, **F8** captures an issue, **F10** toggles the toolbar, and **F11** toggles fullscreen. Escape opens the menu.
 
@@ -123,6 +129,8 @@ These older Windows captures illustrate actual native rendering and optional art
 ![Experimental original-graphics widescreen](https://github.com/mattkuhnQAAI/sfiii-native/releases/download/v0.4.0-preview1/screenshot-scenario2-widescreen-5x.png)
 
 ## Upstream status and validation
+
+For v0.9.6, upstream reports Windows captures from Scenarios 1–3 on Vulkan and Direct3D 12 at both widescreen ratios, and ten recorded routes in one Scenario 3 battle. This does not establish full campaign, disc revision or fork Traditional Chinese coverage.
 
 The v0.9.2 Windows candidate passed the six required runtime regressions and compiled-entry emission checks. A fresh packaged preparation of the new Scenario 3 image passed recorded title and harbor routes. An expanded comparison against the earlier Scenario 3 image reached the tested routes, but several battle and intro frame or video-memory comparisons differed and are not counted as passing comparisons. The GPU regression suite passed **223 shader cases** locally on Vulkan.
 
