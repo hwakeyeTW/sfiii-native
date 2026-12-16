@@ -31,6 +31,8 @@
 
 角色由明確任務指定；沒有明確任務時先唯讀確認。Orchestrator 負責 Planner 的單一 Issue body 維護、派工、依賴與序列化整合，可依工作依賴動態配置原生角色。給予最小任務上下文；同一候選的 Reviewer 不參與其設計、實作或工程測試，實作者不得自審。角色指示不證明工具或資料已技術隔離。每個工作包完成後通知 Owner，重大阻塞立即單獨通知；重要決策、工程與審查結果、合併及結案均寫回正式 Issue 並讀回。回寫授權明示來源及範圍，不冒稱 Owner 原生 GitHub 核准。
 
+**測試依實際讀寫分流。** Planner 依固定候選、執行者、命令及實際環境分流。原生 Astra／High 子 Agent 可執行已驗證只讀固定輸入、僅使用記憶體或標準輸出的測試；不產生暫存、快取、日誌檔、建置輸出、Git 鎖檔或子程序旁寫。任何顯性或隱性磁碟寫入，由主 Dot 在核准且隔離的 Dot 受管雲端暫存區執行，不連接 Owner 電腦。權限、副作用、隔離或輸入完整性不明時，先做不接觸私有資料的有界預檢，仍無法證實即維持 HOLD；不因 Agent 階層、下載成功或角色指示推定權限，不擴權、不以不同證據替代驗收。
+
 ## 4. Issue 驅動、生命週期及跨對話交接
 
 - Intake：一個非瑣碎工作包對應一個 Issue。以穩定 TASK_ID、目標、範圍／排除與可能檔案、相依、責任角色、狀態、AC 與驗證方式為最小欄位。新建議、未定案或待前置依賴標 PLANNED；瑣碎且屬既有範圍的修正沿原 Issue，重大新範圍或獨立可驗收成果另建 Issue 並連結。先查重、前置、工作槽與既有未完成成果。Labels／Milestones 按需分類，不另作狀態權威；暫不建立 GitHub Projects、流程自動化 workflow、模板或重複 tracker。
@@ -84,7 +86,7 @@ LATEST_EFFECTIVE_RECORD / LATEST_CHECKED_COMMENT:
 - 採輕量 GitHub Flow。main 為唯一長期正式整合分支，包含已採認功能，但不代表已通過完整產品 QA 或已發布；正式版本以 Owner 授權且不可覆蓋的 Tag／Release 為準（第 7 節）。不另建長期 develop/dev、章節或 Agent 分支。獨立檔案及已約定介面的工作可平行，唯讀研究可平行；無原始碼變更的研究只需 Issue 記錄，不建 Branch／PR。共用 Prepare、Launcher、Profile registry、發布白名單等先分配責任、固定契約，重疊修改序列化。
 - 每個實作任務獨立短期 Branch／PR；命名小寫、簡短且可追溯 Issue／TASK_ID，不按人名或工作槽命名：`feature/sf3-<task>-<slug>`（功能）、`fix/sf3-<task>-<slug>`（修正，含 hotfix）、`chore/sf3-<task>-<slug>`（治理／建置等）、`sync/upstream-<version-or-short-sha>`（上游同步）。既有 `chore/sf3-000-fork-initialization`、`chore/sf3-001-governance-r1` 保留不更名。拆分同一工作包由 Planner 先記錄子範圍及各 Branch／PR；同一 Branch／PR 只能有一位寫入者，交接先確認前一寫入者停止或釋放。
 - 工作分支自派工時實際採認的 main SHA 建立，Issue 記錄 Base／Head、Branch、PR、工作槽及依賴。未合併前置原則不作基準；確需 stacked PR 時由 Planner 先協調基準、合併順序與重驗。提交可增量；已公開分支以正常合併最新 main 更新，不 force-push、rebase 或其他歷史改寫。寫入及合併前核對 repo、base、head、相依與差異；main 前進只補受影響的聚焦驗證，仍須滿足 Ruleset 的正常 PR synthetic／host，不以舊 Head／base 的 PASS 代替新候選。
-- Planner 依 Owner 的 R4 常設授權序列化執行開發合併（含符合正式契約的 R4 治理 PR），無須逐次確認。以 Merge commit 保留來源：固定 Head 獨立審查 PASS、必要 AC、最新 Base、實際適用的正常 PR CI（含 `synthetic`、`host`）、Ruleset、授權與資料安全檢查全數成立才合併，並讀回 main commit／Tree 與預期整合內容。禁止直接寫 main、繞過保護、force-push、以失效 PASS 合併或擅自重寫歷史。Squash／Rebase 不在此常設授權內。
+- 主 Dot 是代理側唯一的工作區整合、磁碟型檢證及 GitHub 寫入執行者。Planner 負責規劃與採認，主 Dot 依 Owner 的 R4 常設授權序列化執行開發合併（含符合正式契約的 R4 治理 PR），無須逐次確認。固定且已核准的 Actions 工作僅寫入自己的執行工作區，不是另一位 Agent 寫入者，也不授予其 Repo 寫入權。以 Merge commit 保留來源：固定 Head 獨立審查 PASS、必要 AC、最新 Base、實際適用的正常 PR CI（含 `synthetic`、`host`）、Ruleset、授權與資料安全檢查全數成立才合併，並讀回 main commit／Tree 與預期整合內容。禁止直接寫 main、繞過保護、force-push、以失效 PASS 合併或擅自重寫歷史。Squash／Rebase 不在此常設授權內。
 - 常設清理僅限本專案已合併、驗收、Issue 結案且確認交還的短期工作分支；Planner 須核對現有 Branch Head 與已採認之合併身分一致，且無相依、未合併內容或其他寫入者，才可逐一清理並讀回。保留 `delete_branch_on_merge=false`；不刪未合併、歷史／維護分支或 Tag，不批次清理。平台無法安全執行時保留分支並回報。
 - `codex/*`、`cursor/*` 是唯讀上游歷史參照，保留原 ref／commit，不作本專案工作分支或定期改寫。可另行建議歷史分支 Ruleset 限制更新／刪除及 force-push、不加 CI／PR 要求；技術防護須另行採認，不據此修改設定。上游同步自最新 main 建立獨立 `sync/upstream-*` Branch／PR，記錄精確上游 release／commit，保留 upstream ancestry、繁中差異、依賴鎖定、產品 metadata、既有驗證、相容性、授權及資料防護，處理衝突後只整合已採認範圍。不以 Sync fork 直接覆蓋 main 或盲目採用上游版本；局部 cherry-pick 記錄來源，不提高上游基準版號（第 7 節）。
 - 發行維護：平常直接採認固定 main commit、CI、雙平台封裝及最小 QA，經 Owner 授權後 Tag／Release，不預建 `release/*`。若需同時進行下一版開發並凍結候選，由 Planner／Owner 明確採認後自固定 main SHA 建立 `release/v<upstream>-tc.<N>`，僅限發行修正，採同等保護、CI、驗證及授權；修正須回整 main，發行與必要回整完成後依授權清理。不要求維護所有歷史版本；若需舊版 hotfix，另定自已發行 Tag 的維護基準、版號、相容性與回整 main，不擅自發行或移動 Tag。
@@ -94,6 +96,8 @@ LATEST_EFFECTIVE_RECORD / LATEST_CHECKED_COMMENT:
 - 依 Issue AC 完成範圍、Diff 檢查、聚焦測試、必要 CI／編譯及文件／Issue 更新，誠實回報未執行與失敗。所有開發合併皆依 §5 取得固定 Head 的獨立 REVIEWER PASS；低風險文件的 Planner 初檢不代替獨立複審。
 - 重大治理變更（[GOV-P01／Issue #13](https://github.com/hwakeyeTW/sfiii-native/issues/13)）：首次建立治理，或實質改變角色權責、授權、合併／發布／清理界線、資料安全／第三方授權或必要驗收門檻，原則上於合併前由未參與該規範制定或實作的獨立 REVIEWER 核對固定候選，交 Planner 採認；合併與發布授權分別依 §5／§7，不以審查取代授權。依實質影響而非副檔名判斷；一般低風險文句、連結、格式、操作說明及不改規則的流程微調可縮小審查範圍，不免除 §5 固定候選獨立 PASS。例外須依既有 Owner 有界授權及明示採認，Planner 不得自行略過已核准的必要審查。不新增所有 PR 的 GitHub 強制審批要求，不追溯否定已合併的 PR #11。
 - 保留上游 synthetic 與 Linux native host；main Ruleset 須為 Active、要求 PR、禁止刪除與 non-fast-forward，使用實際必要 CI check 名稱 `synthetic`、`host` 並要求分支符合最新基準。不得直接推送 main 或繞過保護；不能以不存在的 check 作門檻。完整 portable 封裝於候選或相關變更時執行。必要檢查無結果不得宣告 PASS；需要替代證據時由 Planner 說明並取得 Owner 核准，不擅自解除保護。
+- 測試回執記錄執行者、固定 Head／Tree、環境、命令、實際讀寫範圍、RC、結果與未測範圍。獨立 Reviewer 直接核對固定候選及所需原始證據，並可執行已證實無磁碟寫入、符合原任務契約的獨立驗證。主 Dot 的工程測試不是 Reviewer 的獨立實測；若原契約需要獨立實測但沒有合規路徑，該項維持 HOLD。
+- 公開 Actions 繼續只用不含遊戲資料的測項；維持原 `synthetic`／`host` 合併門檻。已核准的私庫 hosted runner 無遊戲資料預檢只證明固定公開來源讀取、合成檔寫入、雜湊讀回與清理；不證實下載或使用真實媒體、私有持久儲存或技術角色隔離。實盤依 §8 另具有效契約，不用 Linux／合成預檢替代正式 Windows／Steam Deck QA。
 - 人工 QA 集中於版本候選，共用功能深入驗收擇一平台，其他正式支援平台補必要原生 Prepare/Play 與代表性操作。成功回報平台、版本、結果、例外與未驗證範圍，失敗才補必要 Log／截圖。CI 合成結果不能代替實機遊戲驗證，不宣稱未測路線通關。
 - 開發合併依第 5 節常設授權及必要驗證；正式 Tag／Release 仍逐次取得 Owner 明確核准。缺少能力、環境、授權或必要可讀證據時，只暫停受影響的工作與依賴，不繞過平台限制、不改派同一受限操作，也不假造測試、寫入或成果。
 
@@ -112,6 +116,6 @@ LATEST_EFFECTIVE_RECORD / LATEST_CHECKED_COMMENT:
 
 - 在 R4 自主執行範圍內，Owner 於明確指定且已驗證的 Dot 私有雲端環境提供其合法持有並有權在該處使用的 ISO／BIN／CUE、Patch 或其他必要資料。舊本機資料與備份可保留，但不構成連線、遷移或下載授權；不得使用未確認授權的第三方映像。此條不授予再散布、公開上傳或轉移至其他環境的權利。
 - 首次准入前確認實際容器身分、私有存取範圍、容量、可讀性、持久性與清理方式；不把角色指示或工具可見性當作技術隔離保證。Owner 指定資料與環境後，由 Planner 按任務授權具名必要角色最小存取；未確認必要隔離或授權則停止受影響的私有資料工作。本機保留原件或可復原的獨立備份；原版唯讀，固定大小／SHA256 及必要 Disc Profile／CUE 相依身分，衍生物使用隔離可寫範圍，不覆蓋原件或有效候選。
-- 私有資料與衍生物必須置於 Git 工作樹與發布／CI 收集範圍之外，不得提交、附掛、同步到公開 Repo、Issue、PR、CI artifact、Release 或未核准服務；只回報必要脫敏 metadata、雜湊與不含遊戲內容的證據。依任務授權保留必要私有 checkpoint；完成或停止時確認 Worker 已交還、保留及清理狀態，未確認則記錄限制，不宣稱永久保存或已刪除，不擅刪 Owner 原件及必要證據。
-- `hwakeyeTW/SF3-Recomp-Artifacts`（GitHub Repo ID：`1498950861`）是本專案的私有輔助儲存庫，供具名且已獲授權的 Agent 交接經核准的參照資訊與不含遊戲內容的脫敏證據。公開文件只登錄儲存庫身分及用途，不公開其中的映像連結、私有路徑或證據。它不是 ISO 等遊戲映像的儲存處，不能替代核准的私有工作環境。列名不授予存取、下載或傳輸權限，也不證明資料已保存、工作環境具持久性或已符合技術隔離與實盤准入。
-- 實盤驗證的常設授權僅向前適用：各正式 Issue 的有效測試契約須具名記錄准入、固定候選、合法映像身分、環境、必要前置、次數與停止條件；全數成立後才可自主執行並回報。不移轉或重置已耗用的單次授權、候選、回執或驗收門檻；#24 D2 Native NOT_AUTHORIZED 及 AC2／D1 耗用紀錄保持。移交先確認舊 Writer 停止／交還、固定同 bytes 與工具鏈可比性；缺證則 HOLD／BLOCKED。Windows／Steam Deck 真實驗收仍依原契約，Dot 無能力時保持 HOLD，不以雲端合成、Linux CI 或建置替代。
+- 除下段允許於指定私庫保存的一般工程材料外，私有資料與衍生物必須置於 Git 工作樹與發布／CI 收集範圍之外，不得提交、附掛、同步到公開 Repo、Issue、PR、CI artifact、Release 或未核准服務；只回報必要脫敏 metadata、雜湊與不含遊戲內容的證據。依任務授權保留必要私有 checkpoint；完成或停止時確認 Worker 已交還、保留及清理狀態，未確認則記錄限制，不宣稱永久保存或已刪除，不擅刪 Owner 原件及必要證據。
+- `hwakeyeTW/SF3-Recomp-Artifacts`（GitHub Repo ID：`1498950861`）是本專案的私有輔助儲存庫，供具名且已獲授權的 Agent 交接必要的參照資訊、普通工程檔與原始工程日誌。Owner 已核准的同類工程材料可依任務需要保存，不逐檔重複請示；只收不含遊戲內容與憑證的最小集合。ISO 只留不含憑證或可直接授權的簽章資訊之私有來源參照；映像檔、遊戲資產及遊戲衍生資料不得提交。公開文件只登錄儲存庫身分及用途，不公開其中的映像連結、私有路徑或證據。它不是 ISO 等遊戲映像的儲存處，不能替代核准的私有工作環境。列名不授予存取、下載或傳輸權限，也不證明資料已保存、工作環境具持久性或已符合技術隔離與實盤准入。
+- 實盤驗證的常設授權僅向前適用：各正式 Issue 的有效測試契約須具名記錄准入、固定候選、合法映像身分、環境、必要前置、次數與停止條件；全數成立後才可自主執行並回報。若擬採私有 hosted runner，須有另行有效核准的具名有界測試契約，明定服務與工作流版本、固定候選、使用權涵蓋的外部唯讀來源、媒體雜湊與相依、暫存與清理、次數／停損及脫敏輸出；不用公開流程，不留映像或遊戲衍生資料於 Git、快取、產物或日誌。無遊戲資料預檢不授權取用映像或執行實盤。不移轉或重置已耗用的單次授權、候選、回執或驗收門檻；#24 D2 Native NOT_AUTHORIZED 及 AC2／D1 耗用紀錄保持。移交先確認舊 Writer 停止／交還、固定同 bytes 與工具鏈可比性；缺證則 HOLD／BLOCKED。Windows／Steam Deck 真實驗收仍依原契約，Dot 無能力時保持 HOLD，不以雲端合成、Linux CI 或建置替代。
