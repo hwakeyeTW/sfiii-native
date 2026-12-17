@@ -2229,7 +2229,7 @@ index e1918bad7f21a4817fd52a0b676c6db0c0b720f7..21db00162d00c4d22cf50570b53fcec3
      g_other = Image{};
      g_borrowed.clear();
 diff --git a/runtime/src/machine/machine.cpp b/runtime/src/machine/machine.cpp
-index a17d926..525dd36 100644
+index a17d926..073fcdd 100644
 --- a/runtime/src/machine/machine.cpp
 +++ b/runtime/src/machine/machine.cpp
 @@ -33,6 +33,7 @@
@@ -2248,10 +2248,40 @@ index a17d926..525dd36 100644
  
  SaturnConfig g_cfg;
  SH2Context g_master, g_slave;
-@@ -72,9 +74,26 @@ uint64_t sat_now() {
+@@ -71,10 +73,75 @@ uint64_t sat_now() {
+     return g_vtime;
  }
  
- static void vprint(const char* tag, const char* fmt, va_list ap) {
+-static void vprint(const char* tag, const char* fmt, va_list ap) {
++static constexpr char kMissingEntry[] =
++    "call to %08X, not an entry of an active module (from pr %08X)";
++
++#if defined(__linux__)
++static bool boot_hex_id(const char* s, size_t count) {
++    if (!s) return false;
++    for (size_t i = 0; i < count; ++i) {
++        char c = s[i];
++        if (!(('0' <= c && c <= '9') || ('A' <= c && c <= 'F') || ('a' <= c && c <= 'f')))
++            return false;
++    }
++    return s[count] == '\0';
++}
++
++// Immutable launch environment. IDs correlate records, never authenticate evidence.
++static void boot_incomplete() {
++    const char* run = std::getenv("SF3_BOOT_RUN_ID");
++    const char* binding = std::getenv("SF3_BOOT_BINDING_ID");
++    if (!boot_hex_id(run, 32) || !boot_hex_id(binding, 64)) return;
++    std::fprintf(stderr,
++        "SF3_BOOT_DIAGNOSTIC_EVENT {\"schema\":\"sf3-boot-diagnostic-event/v1\","
++        "\"run_id\":\"%.32s\",\"binding_id\":\"%.64s\","
++        "\"status\":\"INCOMPLETE\",\"reason\":\"IDENTITY_UNPROVEN\",\"event_seq\":null,"
++        "\"partition\":{\"D\":null,\"S\":null,\"K\":null,\"U\":null},\"evidence_ref\":null}\n",
++        run, binding);
++}
++#endif
++
++static void vprint(const char* tag, const char* fmt, va_list ap, [[maybe_unused]] bool fatal = false) {
 -    std::fprintf(stderr, "[%8.3f %s] ", sat_now() / 1e9, tag);
 -    std::vfprintf(stderr, fmt, ap);
 -    std::fputc('\n', stderr);
@@ -2265,22 +2295,45 @@ index a17d926..525dd36 100644
 +    va_end(copy);
 +    if (body < 0) return;
 +    size_t length = (size_t)prefix + (size_t)body;
++    auto write_line = [&](const char* bytes) {
++#if defined(__linux__)
++        if (fatal) {
++            const char* enabled = std::getenv("SF3_BOOT_DIAGNOSTIC_V1");
++            if (enabled && enabled[0] == '1' && enabled[1] == '\0') {
++                // Serialize only against other stdio writers on this stream.
++                // Match the private call site by object identity, never by log text.
++                ::flockfile(stderr);
++                static bool seen = false;
++                bool first = !seen;
++                seen = true;
++                if (first && fmt == kMissingEntry) boot_incomplete();
++                std::fwrite(bytes, 1, length + 1, stderr);
++                ::funlockfile(stderr);
++                return;
++            }
++        }
++#endif
++        std::fwrite(bytes, 1, length + 1, stderr);
++    };
 +    if (length < sizeof line) {
 +        line[length] = '\n';
-+        std::fwrite(line, 1, length + 1, stderr);
++        write_line(line);
 +    } else {
 +        std::vector<char> full(length + 1);
 +        std::memcpy(full.data(), line, (size_t)prefix);
 +        std::vsnprintf(full.data() + prefix, (size_t)body + 1, fmt, ap);
 +        full[length] = '\n';
-+        std::fwrite(full.data(), 1, length + 1, stderr);
++        write_line(full.data());
 +    }
  }
  
  void sat_trace(const char* fmt, ...) {
-@@ -302,6 +321,36 @@ void sat_fatal(const char* fmt, ...) {
+@@ -300,8 +367,38 @@ static void write_coverage(const std::string& path);
+ void sat_fatal(const char* fmt, ...) {
+     va_list ap;
      va_start(ap, fmt);
-     vprint("FATAL", fmt, ap);
+-    vprint("FATAL", fmt, ap);
++    vprint("FATAL", fmt, ap, true);
      va_end(ap);
 +    if (const char* path = std::getenv("SF3_RAM_DUMP")) {
 +        if (FILE* dump = std::fopen(path, "wb")) {
@@ -2315,7 +2368,7 @@ index a17d926..525dd36 100644
      SH2Context& c = *g_cpu;
      std::fprintf(stderr, "  cpu %d  pr %08X  pc %08X  sr %03X\n", c.cpu, c.pr, c.pc, sh2_get_sr(c));
      for (int i = 0; i < 16; ++i) std::fprintf(stderr, "  r%-2d %08X%s", i, c.r[i], i % 4 == 3 ? "\n" : "");
-@@ -316,6 +365,7 @@ void sat_fatal(const char* fmt, ...) {
+@@ -316,6 +413,7 @@ void sat_fatal(const char* fmt, ...) {
          sound_close();                          // a run that ends in an error is the one most worth watching
          movie_finish();
      }
@@ -2323,7 +2376,7 @@ index a17d926..525dd36 100644
      std::fflush(stderr);
      std::_Exit(1);
  }
-@@ -333,6 +383,8 @@ static std::condition_variable g_cv;
+@@ -333,6 +431,8 @@ static std::condition_variable g_cv;
  static int g_turn;                  // 0 the master runs, 1 the slave
  static bool g_slave_on, g_slave_idle = true, g_slave_reset, g_slave_thread;
  static int g_slave_polls;
@@ -2332,7 +2385,7 @@ index a17d926..525dd36 100644
  
  static void give(int to) {          // hand the CPU over and wait until it comes back
      std::unique_lock<std::mutex> lk(g_mu);
-@@ -366,6 +418,14 @@ static void slave_main() {
+@@ -366,6 +466,14 @@ static void slave_main() {
              // the BIOS's slave boot: its own vector table, interrupts masked,
              // its stack, then the entry the program set as vector 0x94
              SH2Context& s = g_slave;
@@ -2347,7 +2400,7 @@ index a17d926..525dd36 100644
              s = SH2Context{};
              s.cpu = 1;
              s.vbr = 0x06000400u;
-@@ -421,7 +481,29 @@ static void watch_for_stalls() {
+@@ -421,7 +529,29 @@ static void watch_for_stalls() {
      }
  }
  
@@ -2378,7 +2431,7 @@ index a17d926..525dd36 100644
  
  void slave_on() {
      if (!g_slave_thread) {
-@@ -446,7 +528,7 @@ void slave_off() {
+@@ -446,7 +576,7 @@ void slave_off() {
  void slave_idle_check(uint32_t ftcsr) {
      if (g_cpu->cpu != 1 || (ftcsr & 0x80)) return;
      g_slave_idle = true;
@@ -2387,7 +2440,7 @@ index a17d926..525dd36 100644
  }
  
  // SINIT: the master pulses the slave's FRT input capture
-@@ -460,16 +542,26 @@ void slave_kick() {
+@@ -460,16 +590,26 @@ void slave_kick() {
  // The clock and the multitap are the run's own settings, but a dump goes on with the ones it was made with.
  void machine_state(State& s) {
      uint8_t ip[16];
@@ -2417,7 +2470,7 @@ index a17d926..525dd36 100644
  }
  
  // --coverage FILE: "MODULE ADDRESS INSTRUCTIONS RAN" for every recompiled function, RAN 1 or 0.
-@@ -490,6 +582,30 @@ static void write_coverage(const std::string& path) {
+@@ -490,6 +630,30 @@ static void write_coverage(const std::string& path) {
      if (e) sat_note("coverage: cannot replace %s: %s", path.c_str(), e.message().c_str());
  }
  
@@ -2448,7 +2501,7 @@ index a17d926..525dd36 100644
  // --checkpoint SECONDS: coverage written again every SECONDS of the host's time, so a run that is
  // killed rather than stopped still leaves what it ran.
  static void checkpoint_due() {
-@@ -531,7 +647,9 @@ void master_poll_devices() {
+@@ -531,7 +695,9 @@ void master_poll_devices() {
  void sh2_poll(SH2Context& c) {
      c.budget = kBudget;
      if (c.cpu == 1) {
@@ -2459,7 +2512,7 @@ index a17d926..525dd36 100644
          return;
      }
      g_poll_ring[g_poll_pos++ % 4096] = __builtin_return_address(0);
-@@ -555,6 +673,7 @@ void sat_interrupt(SH2Context& c, uint32_t vec, uint32_t level) {
+@@ -555,6 +721,7 @@ void sat_interrupt(SH2Context& c, uint32_t vec, uint32_t level) {
      c.r[15] -= 4; st32(c.r[15], sh2_get_sr(c));
      c.r[15] -= 4; st32(c.r[15], kIntPC);
      c.imask = level;
@@ -2467,7 +2520,7 @@ index a17d926..525dd36 100644
      if (bios_is_dispatcher(vec, target)) {
          bios_dispatch(c, vec);
      } else {
-@@ -584,6 +703,11 @@ void sh2_trapa(SH2Context& c, uint32_t imm, uint32_t pc) {
+@@ -584,6 +751,11 @@ void sh2_trapa(SH2Context& c, uint32_t imm, uint32_t pc) {
  
  void sh2_bad_return(SH2Context& c, uint32_t expected) {
      if (tasks_pending()) { tasks_route(c, expected); return; }
@@ -2479,7 +2532,16 @@ index a17d926..525dd36 100644
      sat_fatal("returned to %08X, expected %08X", c.pc, expected);
  }
  
-@@ -658,7 +782,7 @@ int saturn_main(const SaturnConfig& cfg) {
+@@ -600,7 +772,7 @@ void sh2_call_unknown(SH2Context& c, uint32_t addr) {
+         }
+     }
+     mmio_log_call(addr, c.pr);
+-    sat_fatal("call to %08X, not an entry of an active module (from pr %08X)", addr, c.pr);
++    sat_fatal(kMissingEntry, addr, c.pr);
+ }
+ 
+ void sh2_program_start(SH2Context& c, uint32_t addr) {
+@@ -658,7 +830,7 @@ int saturn_main(const SaturnConfig& cfg) {
      else if (g_sh2_tasks[0]) tasks_configure(g_sh2_tasks[0], g_sh2_tasks[1]);
      for (int i = 0; i < g_sh2_ntask_switches; ++i) tasks_add_switch(g_sh2_task_switches[i]);
      bool tasks = cfg.task_setjmp || g_sh2_tasks[0] || g_sh2_ntask_switches;
