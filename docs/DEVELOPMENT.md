@@ -34,6 +34,31 @@ Keep the [O1–O6 output and failure contract](https://github.com/hwakeyeTW/sfii
 
 This is a design decision, not a test result or authorization to run a test. N0–N4 require fixed-candidate evidence and independent review. Source and replacement identity, lifecycle evidence, REC-2, later phases 2C/3, Native or real-media admission, and downstream gates are unchanged.
 
+### SF3 boot diagnostic events v1 (SF3 啟動診斷事件 v1)
+
+**Decision and status.** Use a new, descriptive format for the host-side development diagnostic. Both formats were defined by this project. The archived `sf3-boot-entry-a1-d2/1` format is historical; compatibility, aliases, and migration are not acceptance requirements for new diagnostics. A separate version makes the rules explicit without pretending that the old format defined the same byte counts or field semantics. This is not a game media, save, or Saturn memory format and does not change ordinary Launcher, Prepare, or Play behavior. The format direction is accepted; the actual producer, its source and build, and the integrated candidate are not yet fixed.
+
+**Framing and interpretation.** Use the schema identifier `sf3-boot-diagnostic-event/v1`. The event is one logical line with the ASCII prefix `SF3_BOOT_DIAGNOSTIC_EVENT ` (including its trailing space) followed by one typed ASCII JSON object. The producer emits LF; the reader accepts LF, CRLF and CR and handles a CRLF split across reads. A frame without a line terminator is invalid. Count the prefix and JSON, but not the separator, toward the 65,536-byte event limit (65,510 bytes for JSON after the 26-byte prefix). The separate 4,194,304-byte parser limit counts all original stdout followed by stderr, including separators. Neither limit authorizes truncating output, killing the producer early, or setting a separate stderr cap. Either stream may be empty; a missing, duplicate, malformed or oversized event in the combined output is not a successful diagnostic. A read error is not end of input.
+
+**Fields and evidence.** The JSON object has exactly the keys below; unknown or duplicate keys are invalid. A reference correlates evidence; it is not the evidence itself.
+
+| Key | Accepted values |
+| --- | --- |
+| `schema` | The exact string `sf3-boot-diagnostic-event/v1`. |
+| `run_id` | 32 hexadecimal characters identifying this run. |
+| `binding_id` | 64 hexadecimal characters linking this run to its fixed contract. Verify the actual producer, source, and environment separately against the outer run evidence; the ID does not define a new binding algorithm. |
+| `status` | `COMPLETE` or `INCOMPLETE`. |
+| `reason` | `null` for `COMPLETE`; one of `CAPACITY`, `IDENTITY_UNPROVEN`, or `EVENT_GAP` for `INCOMPLETE`. |
+| `event_seq` | A non-negative 32-bit integer; `null` is permitted only for `INCOMPLETE`. |
+| `partition` | Exactly `D`, `S`, `K`, and `U`. Each value is a summary with exactly `length`, `diff` (unsigned 32-bit integers), and `equal` (boolean); require `diff <= length` and `equal` if and only if `diff == 0`. A whole partition value may be `null` only for `INCOMPLETE`. For `COMPLETE`, the sum of all four lengths must match the fixed scope. |
+| `evidence_ref` | One 64-character hexadecimal reference to the fixed original evidence for this run; `null` is permitted only for `INCOMPLETE`. Pin the index representation and retrieval contract with the actual producer; the envelope alone is not proof. |
+
+An unknown value never means zero and an `INCOMPLETE` event never passes complete acceptance. Do not borrow data from an earlier event. Report actual producer capacity exhaustion as incomplete; a prewritten marker alone is not evidence of exhaustion. The first fatal is established from the same original log and the fixed producer's fatal rule, not asserted by an envelope key. Where the fatal form applies, verify that the real first fatal is the next logical line after the event and record its position and digest without modifying it. A nonfatal form requires explicit support in the fixed producer contract.
+
+**What must be verified.** The Planner fixes the producer source, entry point, build digest, and applicable schema before implementation or integrated testing. A run or binding ID is a way to correlate records, not proof of what ran. The independent reviewer verifies the fixed candidate against the actual run record, original stdout and stderr, child exit code, and same-event evidence. With diagnostics off, no diagnostic-specific work or resources are started and ordinary behavior remains unchanged. With diagnostics on, reap the child when applicable, preserve stdout then stderr byte for byte, publish complete output once, and only then evaluate the child exit code and pass an eligible result to the reader. Before publication, launch or I/O failure, timeout, and cancellation must preserve existing output, not hand off partial data, and account for cleanup. Verify the actual candidate's limits, failure paths, source and replacement identity, diagnostic-owned resource lifetimes and maximum simultaneously held resources. The former 2 MiB host budget is not reinstated; empirical host memory peaks remain in [QA #33](https://github.com/hwakeyeTW/sfiii-native/issues/33), not a prerequisite for #24.
+
+**Evidence to date.** The [19-case synthetic rerun](https://github.com/hwakeyeTW/sfiii-native/issues/24#issuecomment-7789813907) passed direct independent evidence review for the tested synthetic behavior. It is not evidence of this format running with its eventual producer, of end-to-end product integration, or of native or real-media acceptance. Keep those results separate and leave untested cases marked as such. The [output/failure contract](https://github.com/hwakeyeTW/sfiii-native/issues/24#issuecomment-7781571515) and [new-design acceptance scope](https://github.com/hwakeyeTW/sfiii-native/issues/24#issuecomment-7781971458) still apply; existing downstream admission is unchanged. Keep raw logs, private paths, and game content out of public records.
+
 ## Synthetic tests
 
 After dependency setup, from PowerShell:
