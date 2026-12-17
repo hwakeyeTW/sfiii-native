@@ -45,12 +45,12 @@ This is a design decision, not a test result or authorization to run a test. N0â
 | Key | Accepted values |
 | --- | --- |
 | `schema` | The exact string `sf3-boot-diagnostic-event/v1`. |
-| `run_id` | 32 lowercase hexadecimal characters identifying this run. |
-| `binding_id` | 64 lowercase hexadecimal characters binding the fixed producer, schema, and applicable source and environment for this run. |
+| `run_id` | 32 hexadecimal characters identifying this run. |
+| `binding_id` | 64 hexadecimal characters linking this run to its fixed contract. Verify the actual producer, source, and environment separately against the outer run evidence; the ID does not define a new binding algorithm. |
 | `status` | `COMPLETE` or `INCOMPLETE`. |
 | `reason` | `null` for `COMPLETE`; one of `CAPACITY`, `IDENTITY_UNPROVEN`, or `EVENT_GAP` for `INCOMPLETE`. |
 | `event_seq` | A non-negative 32-bit integer; `null` is permitted only for `INCOMPLETE`. |
-| `partition` | Exactly `D`, `S`, `K`, and `U`. Each value is a summary with exactly `length`, `diff` (non-negative 32-bit integers), and `equal` (boolean); require `diff <= length` and `equal` if and only if `diff == 0`. A whole partition value may be `null` only for `INCOMPLETE`. Check the sum against the fixed scope when all four lengths are known. |
+| `partition` | Exactly `D`, `S`, `K`, and `U`. Each value is a summary with exactly `length`, `diff` (unsigned 32-bit integers), and `equal` (boolean); require `diff <= length` and `equal` if and only if `diff == 0`. A whole partition value may be `null` only for `INCOMPLETE`. For `COMPLETE`, the sum of all four lengths must match the fixed scope. |
 | `evidence_ref` | One 64-character hexadecimal reference to the fixed original evidence for this run; `null` is permitted only for `INCOMPLETE`. Pin the index representation and retrieval contract with the actual producer; the envelope alone is not proof. |
 
 An unknown value never means zero and an `INCOMPLETE` event never passes complete acceptance. Do not borrow data from an earlier event. Report actual producer capacity exhaustion as incomplete; a prewritten marker alone is not evidence of exhaustion. The first fatal is established from the same original log and the fixed producer's fatal rule, not asserted by an envelope key. Where the fatal form applies, verify that the real first fatal is the next logical line after the event and record its position and digest without modifying it. A nonfatal form requires explicit support in the fixed producer contract.
